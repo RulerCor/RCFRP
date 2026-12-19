@@ -35,7 +35,7 @@ namespace RCFRP
             var other=new{Role="member",Plan="vip",Login="demo-player",ID=103,Approved=true,Used=2700000000L};
             var assignment=new{ID="example-tunnel-101",Protocol="tcp",UserID=101,Port=20360};
             var status=new{User=me,Limits=Role=="owner"?owner:vip,Assigned=new[]{assignment},Revision=Revision,Next=20000};
-            var relays=new[]{1,2}.Select(i=>new{Number=i,Address="192.0.2."+(9+i)+":18443",Version="0.5.0",Seen=DateTimeOffset.UtcNow.ToUnixTimeSeconds()-3,
+            var relays=new[]{1,2}.Select(i=>new{Number=i,Address="192.0.2."+(9+i)+":18443",Version="0.5.1",Seen=DateTimeOffset.UtcNow.ToUnixTimeSeconds()-3,
                 Active=i==1?6:9,Traffic=1000000000L*(12+i),Listeners=1,Online=true,Accepting=i==1||Accepting}).ToArray();
             var view=new{Revision=Revision,Relays=relays,Plans=new{Standard=standard,VIP=vip,Owner=owner},Users=new object[]{me,pending,other},
                 Tunnels=new[]{assignment},Audit=new[]{new{Action="approve",At=DateTimeOffset.UtcNow.ToUnixTimeSeconds(),Actor=101,Target=103}}};

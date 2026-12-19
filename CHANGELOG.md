@@ -1,3 +1,17 @@
+# RCFRP v0.5.1
+
+## GitHub 登录连接恢复与归档还原
+
+- Hub 连接 GitHub 超时时会重新解析官方域名。管理员可选配备用地址。申请设备码和查询公开身份遇到临时网络故障时可自动重试一次。保持 TLS 证书验证，遵守授权轮询间隔，遇到限流、拒绝授权或证书失败时会提示原因。
+- 修正从开发归档直接克隆时可能找不到默认分支的问题。既有组织邀请、隧道和套餐设置继续有效。登录修复需要升级 Hub。请先备份，再于空闲时依次升级中继和 Hub。
+
+## GitHub sign-in recovery and archive restores
+
+- The Hub resolves GitHub's official hostname again after a connection timeout. Operators can provide alternate addresses. The device code request and public identity lookup can retry once after a temporary failure. Certificate verification and authorization polling intervals stay in effect. The client reports rate limits, authorization denials and certificate errors.
+- Developer archives now include HEAD for a normal clone. Existing invitations, tunnels and plan settings remain valid. The sign-in fix runs on the Hub. Back up first and roll out while idle.
+
+[组织与玩家指南 / Organizations and players](https://github.com/RulerCor/RCFRP/blob/v0.5.1/docs/organization.md) · [更新指南 / Updates](https://github.com/RulerCor/RCFRP/blob/v0.5.1/docs/updates.md)
+
 # RCFRP v0.5.0
 
 ## 统一 Hub、GitHub 登录与 Minecraft 单地址

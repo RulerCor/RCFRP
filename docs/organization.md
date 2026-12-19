@@ -69,6 +69,12 @@ jq '{Action:"login", Network:.}' organization.rcorg | ./rcfrp -ctl organization
 printf '%s' '{"Action":"refresh"}' | ./rcfrp -ctl organization
 ```
 
+### GitHub 登录遇到超时
+
+Hub 对 GitHub 的连接超时会触发重新解析。申请设备码、读取公开身份遇到临时故障时可再请求一次。每一步有总时限。授权令牌的交换按 GitHub 的轮询间隔进行。遇到限流请稍后重试，证书验证失败时请检查系统时间和根证书。若持续超时，请从 Hub 所在网络检查 `github.com` 和 `api.github.com` 的 HTTPS 连通性。请勿将设备码、令牌或配置私钥放入工单。
+
+可选设置 `RCFRP_GITHUB_WEB_IPS` 只需配在 Hub 服务进程中。系统解析的地址持续超时时，可以填入从可信网络确认的 `github.com` 公网 IPv4，以逗号分隔，最多三个。先用系统解析，连接失败时尝试备用地址。程序始终验证 `github.com` 的 TLS 证书。此设置不改变系统 DNS、个人资料 API 或显式代理地址。地址可能变化，请定期复核，过期后移除。保持未设置即可使用系统解析。
+
 ### 管理 Hub 和节点
 
 在桌面端「组织管理」点击「节点」。每台中继每 8 秒向同一个 Hub 汇报版本、登记隧道数、会话和进程启动后的双向流量。Hub 按本机收到报告的时间判断状态，24 秒没有新报告后显示心跳超时。「刷新状态」可以重新读取数据。节点状态与应用公网可达性需要分别核实。
@@ -105,6 +111,10 @@ For Java protocols 766–775 the publishing host scores each registered path by 
 **Administrators** register an OAuth App for device flow and prepare Linux relays with stable IPv4 addresses and systemd. See [the installation commands](#deploy). Use the public Client ID and numeric owner ID. No client secret is required. Protect the private ZIP and put only the matching `server-N/` and verified relay binary on each server. Install the primary first. Allow the control TCP port and required application ports in both firewall layers. Leave unrelated ports closed. The example pool uses 100 ports. Comma-separated inclusive ranges are accepted. The service only listens on assigned business ports while published.
 
 Share `organization.rcorg` with publishers. It contains node addresses and pinned certificates. Publishers review it in the Windows client and enter the device code only at [GitHub](https://github.com/login/device). The coordinator requests public identity only, reads the numeric ID and login, and discards the GitHub token. Membership and roles are local to this deployment. By default, new accounts require approval. Only owners can change plans, assign administrators and enable automatic approval. Administrators can approve members, set plans, disable accounts, revoke sessions and reclaim assignments. Keep the last 200 audit entries. Device sessions last 30 days with up to 12 per account. Windows uses user-bound DPAPI and Linux uses mode 0600.
+
+**Troubleshooting sign-in**. On a connection timeout the Hub resolves the original GitHub hostname again. Initial challenges and public profile lookups get one extra attempt on transient errors within a fixed time limit. Token polling follows GitHub's interval. Check time, trust roots and connectivity to `github.com` and `api.github.com` from the Hub. Keep codes and tokens out of logs and support requests.
+
+If a resolver repeatedly returns an unreachable address, an operator can set `RCFRP_GITHUB_WEB_IPS` on the Hub service only. Use up to three comma-separated public IPv4 addresses verified for `github.com`. The system resolver comes first. Additional TCP destinations are used on failure with the original GitHub TLS name and certificate checks. They do not replace the system DNS configuration, profile API or explicit proxy. Recheck the addresses periodically and remove obsolete entries. Leave unset for normal DNS.
 
 **One Hub** manages every node. The first node accepts authenticated relay reports every eight seconds. The desktop administration view lists the last report, version, sessions, listeners and bytes since startup. A report expires after 24 seconds. A missed report does not prove an application outage. Owners may pause new tunnel registrations per node. Existing registrations still accept traffic. Reconnection waits for resumption. This setting survives restarts and does not stop Hub authorization. Run `rcfrps update --status` locally to review the Hub or relay connection summary.
 

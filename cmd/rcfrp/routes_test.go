@@ -66,13 +66,30 @@ func loopbackNetwork(t *testing.T) *router {
 		t.Skip("set SMART_TEST_FRPS")
 	}
 	t.Chdir(t.TempDir())
-	// Reserve distinct unprivileged ports until the config is ready.
-	var listeners []net.Listener
+	// The same test endpoint serves TCP and UDP. Reserving TCP alone can
+	// select an existing datagram socket, even on the loopback interface.
+	var listeners []io.Closer
+	release := func() {
+		for _, l := range listeners {
+			l.Close()
+		}
+		listeners = nil
+	}
+	t.Cleanup(release)
 	port := func() int {
-		l, e := net.Listen("tcp4", "127.0.0.1:0")
-		check(t, e)
-		listeners = append(listeners, l)
-		return l.Addr().(*net.TCPAddr).Port
+		for range 32 {
+			l, e := net.Listen("tcp4", "127.0.0.1:0")
+			check(t, e)
+			u, e := net.ListenPacket("udp4", l.Addr().String())
+			if e != nil {
+				l.Close()
+				continue
+			}
+			listeners = append(listeners, l, u)
+			return l.Addr().(*net.TCPAddr).Port
+		}
+		t.Fatal("no loopback port available for both TCP and UDP")
+		return 0
 	}
 	check(t, createNetwork(".", "Integration", "127.0.0.1", port(), port(), port(), port()))
 	raw, e := os.ReadFile("client.rcfrp")
@@ -90,9 +107,7 @@ func loopbackNetwork(t *testing.T) *router {
 	cmd.Dir = "server-1"
 	cmd.Stderr = os.Stderr
 	cmd.Stdout = os.Stdout
-	for _, l := range listeners {
-		l.Close()
-	}
+	release()
 	check(t, cmd.Start())
 	t.Cleanup(func() { cancel(); cmd.Wait() })
 	r := &router{ctx: ctx, slots: make(chan struct{}, 256)}

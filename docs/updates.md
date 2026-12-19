@@ -65,7 +65,7 @@ systemctl list-timers rcfrp-org-18443-update.timer
 journalctl -u rcfrp-org-18443-update.service -n 40
 ```
 
-在已配置 SSH 别名和可信主机密钥的管理机上，可按从节点在前、主节点在后的顺序执行 `sh scripts/rollout.sh --organization v0.5.0 18443 follower primary`。替换版本、端口和主机别名。脚本先检查所有节点，再依次安装，遇错即停。
+在已配置 SSH 别名和可信主机密钥的管理机上，可按从节点在前、主节点在后的顺序执行 `sh scripts/rollout.sh --organization v0.5.1 18443 follower primary`。替换版本、端口和主机别名。脚本先检查所有节点，再依次安装，遇错即停。
 
 Use `--organization` for a managed rollout with trusted SSH host aliases. Specify followers first and the primary last. The script checks all nodes before installing and stops at the first error.
 
@@ -100,8 +100,8 @@ systemctl enable --now rcfrp-17443-update.timer
 For managed installations, use preconfigured SSH aliases with verified host keys and narrowly scoped noninteractive sudo. The script in the Linux package first checks the requested signed tag on every node and then applies it sequentially. A busy node, version mismatch or failure stops the rollout. Earlier successful nodes keep their versions.
 
 ```sh
-sh scripts/rollout.sh v0.5.0 17443 node-a node-b
-sh scripts/rollout.sh --organization v0.5.0 18443 relay-b hub-a
+sh scripts/rollout.sh v0.5.1 17443 node-a node-b
+sh scripts/rollout.sh --organization v0.5.1 18443 relay-b hub-a
 ```
 
 ## 校验与恢复 / Validation and recovery

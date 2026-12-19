@@ -16,7 +16,7 @@ New-Item -ItemType Directory $root | Out-Null
 foreach($asset in $manifest.assets){
  if((Split-Path $asset.name -Leaf) -ne $asset.name -or (Get-FileHash "dist/release/$($asset.name)").Hash -ne $asset.sha256){throw 'Release verification failed'}
 }
-git bundle create "$root/history.bundle" --branches --tags
+git bundle create "$root/history.bundle" HEAD --branches --tags
 git bundle verify "$root/history.bundle"
 Copy-Item dist/release -Destination $root -Recurse
 Copy-Item dist/tests.log,VERSION,CHANGELOG.md,NOTICE,LICENSE -Destination $root

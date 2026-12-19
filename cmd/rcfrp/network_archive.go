@@ -5,8 +5,11 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
+	"syscall"
+	"time"
 
 	"github.com/fatedier/frp/client"
 )
@@ -25,6 +28,28 @@ type networkAction struct {
 
 func managedGroup(group string) bool {
 	return strings.HasPrefix(group, "org-") && ticketID.MatchString(strings.TrimPrefix(group, "org-"))
+}
+
+// A relay may still be reading its certificate on Windows just after join.
+// Only retry short-lived sharing, lock and access violations. Never delete the
+// source or replace an existing network to get around a failed rename.
+func moveNetworkDir(from, to string) error {
+	until := time.Now().Add(1500 * time.Millisecond)
+	for delay := 10 * time.Millisecond; ; delay = min(150*time.Millisecond, delay*2) {
+		if _, err := os.Lstat(to); err == nil {
+			return os.ErrExist
+		} else if !os.IsNotExist(err) {
+			return err
+		}
+		err := os.Rename(from, to)
+		if err == nil || runtime.GOOS != "windows" || time.Now().After(until) {
+			return err
+		}
+		if !errors.Is(err, os.ErrPermission) && !errors.Is(err, syscall.Errno(32)) && !errors.Is(err, syscall.Errno(33)) {
+			return err
+		}
+		time.Sleep(delay)
+	}
 }
 
 func (r *router) loadArchives() {
@@ -89,7 +114,7 @@ func (r *router) networkChange(c networkAction) error {
 		if _, e := os.Lstat(retired); !os.IsNotExist(e) {
 			return errors.New("已存在同名归档，请先检查本机数据")
 		}
-		if e := os.Rename(live, retired); e != nil {
+		if e := moveNetworkDir(live, retired); e != nil {
 			return errors.New("无法保存网络归档，原有配置保持不变")
 		}
 		for _, s := range services {
@@ -108,7 +133,7 @@ func (r *router) networkChange(c networkAction) error {
 		if st, e := os.Lstat(retired); e != nil || !st.IsDir() {
 			return errors.New("未找到网络归档目录")
 		}
-		if e := os.Rename(retired, live); e != nil {
+		if e := moveNetworkDir(retired, live); e != nil {
 			return errors.New("网络归档不可用")
 		}
 		base := len(r.nodes)
@@ -118,7 +143,7 @@ func (r *router) networkChange(c networkAction) error {
 				s.Close()
 			}
 			r.nodes = r.nodes[:base]
-			if e := os.Rename(live, retired); e != nil {
+			if e := moveNetworkDir(live, retired); e != nil {
 				return errors.New("恢复未完成，请保留数据并检查网络目录权限")
 			}
 			return errors.New("无法取回，请检查入口是否已被其他网络占用、配置是否完整或是否超过 128 个入口")

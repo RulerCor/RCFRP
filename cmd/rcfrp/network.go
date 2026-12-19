@@ -198,7 +198,7 @@ func (r *router) join(b network) error {
 	if e = os.WriteFile(filepath.Join(tmp, "name.txt"), []byte(b.Name), 0600); e != nil {
 		return e
 	}
-	if e = os.Rename(tmp, dest); e != nil {
+	if e = moveNetworkDir(tmp, dest); e != nil {
 		return e
 	}
 	var services []*client.Service

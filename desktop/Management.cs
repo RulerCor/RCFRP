@@ -46,11 +46,11 @@ namespace RCFRP
         {
             actions.Children.Add(Right(Btn("独立部署",GenerateDialog,"Button",null,"generate")));
             actions.Children.Add(Right(Btn("搭建组织",OrganizationSetup,"Button",null,"org.setup")));
-            actions.Children.Add(Btn("加入网络",Browse,"Accent","import","join"));
+            actions.Children.Add(Btn("打开接入文件",Browse,"Accent","import","join"));
             if(Nodes.Count==0)
-                return Empty("连接组织提供的中继","加入已有网络，或生成包含每台 Linux 中继所需配置的部署包。接入文件包含凭据，请与访问文件分开保存。",
-                    Flow(Btn("选择接入文件",Browse,"Accent","folder"),Btn("查看存档",()=>Navigate("archive"))));
-            var list=V(Help("已注册表示中继接受了监听请求。公网访问还取决于防火墙、域名解析和目标服务。"));
+                return Empty("中继提供公网入口","有组织发来的接入文件时，打开文件即可。自己有公网服务器时，可选择独立部署或搭建组织。",
+                    Flow(Btn("取回已归档的网络",()=>Navigate("archive"))));
+            var list=V(Help("在这里查看哪些公网入口已被隧道使用。暂停服务、编辑设置和复制地址，请返回隧道。"));
             foreach(var group in Nodes.GroupBy(n=>n.S("group")))
             {
                 string id=group.Key,org=group.First().S("org");

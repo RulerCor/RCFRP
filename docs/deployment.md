@@ -17,10 +17,10 @@
 
 ## 一键启用 / Quick start
 
-1. 在发布主机上启动目标应用。选「本机服务」，按进程名或端口筛选。Windows 读取系统监听表和可见的进程名，Linux 读取本机监听表。列表支持 IPv4 与 IPv6 回环和通配监听。手动设置可指定局域网私有 IPv4 地址。
+1. 在发布主机上启动目标应用。在「隧道 → 发布本机服务」按进程名或端口筛选。Windows 读取系统监听表和可见的进程名，Linux 读取本机监听表。列表支持 IPv4 与 IPv6 回环和通配监听。手动设置可指定局域网私有 IPv4 地址。
 2. 核对入口、协议和来源范围。常规应用点「一键启用」，默认把同一组织网络的同号空闲入口一起分配。新建快捷隧道允许所有来源。管理或数据服务建议先选「配置」，限制来源并确认应用自身有认证和加密。只在内网使用的应用也可能默认信任本机请求。
 3. 已保存的服务可在列表、工作区或 Windows 托盘中启停。「按原配置启用」会保留访问限制。启用状态跨重启保存。关闭窗口后，客户端仍在托盘运行。
-4. 在「我的隧道」选择一个已注册的普通入口，点击「复制地址」或「复制域名」。选择「生成访问文件」可供访客选路。「运行记录」保留当前进程最近 64 条汇总运行记录。监控数据按入口与传输协议合计。独立网络同端口的多个网站共享统计。组织网络按账号累计每条隧道在所有入口的双向用量。
+4. 启用成功后，桌面端会回到「隧道」并选中该条隧道。选择一个已注册的普通入口，点击「复制地址」或「复制域名」。选择「生成访问文件」可供访客选路。「运行记录」保留当前进程最近 64 条汇总运行记录。监控数据按入口与传输协议合计。独立网络同端口的多个网站共享统计。组织网络按账号累计每条隧道在所有入口的双向用量。
 
 1. Start the application and pick a service by process name or port. Windows reads listener tables and available process names. Linux reads local socket tables. Loopback and wildcard listeners work with IPv4 and IPv6. Manual setup also supports private IPv4 LAN targets.
 2. Check the chosen endpoints and exposure. One-click publishing selects free matching ports in one network and allows all sources for a new tunnel. Configure a source allowlist first for sensitive applications. Require authentication and encryption. Some applications trust loopback requests by default.
@@ -29,7 +29,7 @@
 
 ### 应用稍后启动 / Prepare a service in advance
 
-首次加入网络后会打开服务列表。若应用还未启动，在搜索框中输入完整的目标端口，选择协议，点「预填端口」并保存。此操作保留一条暂停的隧道，不注册公网入口。应用启动后可切换列表开关。也可以重开「本机服务」，点击「刷新服务」查看新发现的服务，检查进程、入口和来源限制，再按原配置启用。刷新会保留搜索词、协议和选定的公网入口。
+首次加入网络后会打开服务列表。若应用还未启动，在搜索框中输入完整的目标端口，选择协议，点「预填端口」并保存。此操作保留一条暂停的隧道，不注册公网入口。应用启动后可切换列表开关。也可以重开「发布本机服务」，点击「刷新服务」查看新发现的服务，检查进程、入口和来源限制，再按原配置启用。刷新会保留搜索词、协议和选定的公网入口。
 
 The service list opens after your first network joins. Enter the full target port, select a protocol and prepare a paused profile. No public listener is requested. When the application starts, toggle the saved profile or refresh the picker and check the newly discovered service. Refresh preserves your search, protocol and selected endpoint.
 
@@ -39,7 +39,7 @@ The service list opens after your first network joins. Enter the full target por
 
 Use one network per publishing machine. Choose distinct control and service ports for every relay installation. Generate up to 64 nodes at once. Each agent supports up to 128 public endpoints across networks, 256 profiles and 256 concurrent work slots shared by TCP sessions and UDP associations. Keep grants with trusted operators. There is no central tenant isolation.
 
-1. 在桌面客户端「组织网络 → 独立部署」保存私有 ZIP，或在空的受限目录中运行下面的 CLI。示例 IPv4 地址需替换。控制端口可选 1024–65535。服务端口可选 80、443 和 1024–65535。服务端口和控制端口不能重复。
+1. 在桌面客户端「隧道 → 接入与中继 → 独立部署」保存私有 ZIP，或在空的受限目录中运行下面的 CLI。示例 IPv4 地址需替换。控制端口可选 1024–65535。服务端口可选 80、443 和 1024–65535。服务端口和控制端口不能重复。
 2. 按照输入顺序，将每个 `server-N/` 目录单独交给对应 Linux 中继。仅将 `client.rcfrp` 交给指定的发布主机。CLI 还生成兼容的 `client/` 工作目录，两种接入方式选其一。不要把整个部署包交给访客。
 3. 在对应 `server-N/` 中放入相同架构的 `rcfrps`。使用具备 systemd、iproute2、账号管理工具和 `/usr/bin/systemctl` 的 Linux。以 root 运行安装命令。脚本检查端口占用、创建独立系统账户和服务。80 或 443 需要绑定低端口权限，安装器按需授予。默认仅检查软件更新。
 4. 在主机与云防火墙分别放行所需协议和端口。控制端口只需 TCP，尽量限制到发布主机出口地址。按业务放行相应服务端口的 TCP 或 UDP。未启用的隧道不会注册对外监听。真实可用性还需从外部网络使用目标应用验证。
@@ -84,8 +84,8 @@ systemctl status rcfrp-17443
 
 ### 客户端均衡 TCP / Coordinated TCP
 
-1. 打开「本机服务」，选择「客户端均衡 TCP」，选择有两个以上可用入口的服务，核对来源范围后启用。也可从「新建隧道」手动指定 2–64 个入口。
-2. 在「我的隧道」确认注册，再点「生成访问文件」。把 `.rcroute` 通过可信渠道交给访客。双方都要使用 RCFRP 0.4.0 或更高版本。访客双击文件，确认启用，把显示的本机地址填入自己的应用。不需要组织接入文件、DNS 或端口转发配置。
+1. 打开「发布本机服务」，选择「客户端均衡 TCP」，选择有两个以上可用入口的服务，核对来源范围后启用。也可点「手动填写」指定 2–64 个入口。
+2. 在「隧道」确认注册，再点「生成访问文件」。把 `.rcroute` 通过可信渠道交给访客。双方都要使用 RCFRP 0.4.0 或更高版本。访客双击文件，确认启用，把显示的本机地址填入自己的应用。不需要组织接入文件、DNS 或端口转发配置。
 3. 每条连接由访客发起。发布端查看参与的入口，综合当前会话、近期传输速率和已预留的位置。其他入口更合适时，请访客改连，保留 7 秒名额。访客只连接文件中已有的入口，改连失败会尝试回原线路。只有确定线路后才接通后端。已建立的会话不会迁移，单连接带宽受一路限制。
 4. v2 访问文件带有发布端的公开证书。访客通过 TLS 1.3 验证发布端，业务应用仍需验证访客。请加密备份 `.rcfrp-certificates/routes/` 中的五年期身份和私钥。到期前切换到新隧道。密钥遗失、更换身份或入口变化后，请重新分发文件。
 
@@ -96,7 +96,7 @@ systemctl status rcfrp-17443
 
 ## 网络归档 / Network archives
 
-「组织网络 → 归档网络」可将已导入的网络移入归档。先暂停相关发布隧道并等待已有会话结束。归档会断开本机与该组织中继的连接，接入凭据仍在本机 `networks/archived/` 目录中。可在「存档与历史」取回，之后自行重新启用隧道。遇到重复的公网入口，请先处理现有网络的冲突。归档只影响本机。如需撤销授权，请在中继上操作。
+「隧道 → 接入与中继 → 归档网络」可将已导入的网络移入归档。先暂停相关发布隧道并等待已有会话结束。归档会断开本机与该组织中继的连接，接入凭据仍在本机 `networks/archived/` 目录中。可在「存档与历史」取回，之后自行重新启用隧道。遇到重复的公网入口，请先处理现有网络的冲突。归档只影响本机。如需撤销授权，请在中继上操作。
 
 In the organization tab, pause all associated tunnels and allow existing sessions to end before archiving a network. Archiving disconnects the local relay clients and keeps credentials under `networks/archived/`. Resolve any duplicate endpoints before restoring. Restore from the archive and re-enable tunnels manually. Revoke credentials on the relay when needed.
 

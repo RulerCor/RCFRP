@@ -87,7 +87,7 @@ namespace RCFRP
                     var edges=new[]{"192.0.2.10:25565","192.0.2.11:25565"};
                     var p=new{ID=SpecialId,Scope="github-fixture-101",Mode="auto",Name="Minecraft Java · 专属",Port=25565,Enabled=Running,Edges=edges};
                     var view=Json.Read(Json.Encode(new{current=new{Version=Revision,Items=new[]{p}},
-                        nodes=new[]{10,11}.Select(i=>new{managed=true,edge="192.0.2."+i,port=25565,assigned=SpecialId,
+                        nodes=new[]{10,11}.Select(i=>new{managed=true,org="示例工作室",group="github-fixture-101",edge="192.0.2."+i,port=25565,assigned=SpecialId,
                           player="rcfrp.192-0-2-"+i+".sslip.io",phase=Running?"running":"idle",ready=Running,sessions=Running?15:0}).ToArray()}));
                     state["current"]=view.Obj("current");state["nodes"]=view.Value("nodes");
                     state["ports"]=new Map{{"25565",true}};

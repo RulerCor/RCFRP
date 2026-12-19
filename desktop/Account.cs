@@ -231,7 +231,7 @@ namespace RCFRP
                     views.Children.Add(Below(Card(Columns("* a",Mono(address),release),12),8));
                 }
             }
-            views.Children.Add(Below(Flow(Me.B("Approved")?Btn("选择本机服务",()=>Navigate("apps"),"Accent","bolt","account.apps"):null,
+            views.Children.Add(Below(Flow(Me.B("Approved")?Btn("发布本机服务",()=>Navigate("apps"),"Accent","bolt","account.apps"):null,
                 Account.B("Admin")?Btn("组织管理",()=>Navigate("admin"),"Ink","admin","account.admin"):null,
                 Account.B("Admin")?RunBtn("保存组织邀请",SaveInvitation,"Button","folder","account.invite"):null,
                 HasGitHub?Btn("断开组织",()=>Confirm("断开组织","断开这台电脑上的组织连接并保留 GitHub 登录。重新接入时会尝试恢复已启用的隧道。","断开组织",()=>AccountAction("leave")),"Button",null,"account.leave"):null,

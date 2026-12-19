@@ -43,6 +43,7 @@ namespace RCFRP
         IInputElement restoreFocus;
         FrameworkElement modal;
         bool InDialog {get{return modal!=null;}}
+        bool InTunnelSubview {get{return page=="apps"||page=="network";}}
         Map Current {get{return data.Obj("current");}}
         int Revision {get{return Current.N("Version");}}
         List<Map> Profiles {get{return Current.Rows("Items");}}
@@ -136,7 +137,11 @@ namespace RCFRP
             if(ctrl&&e.Key==Key.O){Browse();e.Handled=true;}
             if(ctrl&&e.Key==Key.N){NewProfile();e.Handled=true;}
             if(ctrl&&e.Key==Key.F&&search!=null){search.Focus();search.SelectAll();e.Handled=true;}
-            if(ctrl&&e.Key>=Key.D1&&e.Key<=Key.D8){Navigate(Sections[(int)e.Key-(int)Key.D1]);e.Handled=true;}
+            int shortcut=(int)e.Key-(int)Key.D1;
+            if(ctrl&&shortcut>=0&&shortcut<Sections.Length){Navigate(Sections[shortcut]);e.Handled=true;}
+            var combo=Keyboard.FocusedElement as ComboBox;
+            if(e.Key==Key.Escape&&InTunnelSubview&&(combo==null||!combo.IsDropDownOpen))
+            {BackToTunnels();e.Handled=true;}
             if(e.Key==Key.F5){RefreshPage();e.Handled=true;}
         }
 
@@ -227,8 +232,8 @@ namespace RCFRP
             footerAction.Text=warning?"请检查":"";
         }
 
-        static readonly string[] Sections={"tunnels","apps","network","archive","events","settings","account","admin"};
-        static readonly string[] SectionTitles={"我的隧道","本机服务","组织网络","存档与历史","运行记录","设置与更新","账号与用量","组织管理"};
+        static readonly string[] Sections={"tunnels","archive","events","settings","account","admin"};
+        static readonly string[] SectionTitles={"隧道","存档与历史","运行记录","设置与更新","账号与用量","组织管理"};
         void Navigation()
         {
             var nav=new StackPanel();
@@ -240,7 +245,7 @@ namespace RCFRP
             {
                 string key=Sections[i],label=SectionTitles[i];
                 if(key=="admin"&&!Account.B("Admin"))continue;
-                bool current=page==key;
+                bool current=page==key||key=="tunnels"&&InTunnelSubview;
                 Brush color=current?Ink:White;
                 var b=Btn(label,()=>Navigate(key),"Nav",null,"nav."+key);
                 b.ToolTip=label+"    Ctrl + "+(i+1);
@@ -253,7 +258,7 @@ namespace RCFRP
                 b.Content=Columns("a * a",Right(Glyph(key,color,compact?18:20),compact?9:13),text,
                     available?Dot(current?Coal:Yellow):null);
                 nav.Children.Add(Gap(b,compact?7:11,0,compact?7:11,shortWindow?2:4));
-                if(i==2)nav.Children.Add(Gap(Rule(DarkLine),16,shortWindow?6:11,16,shortWindow?7:14));
+                if(key=="tunnels")nav.Children.Add(Gap(Rule(DarkLine),16,shortWindow?6:11,16,shortWindow?7:14));
             }
             var open=Btn("导入文件",Browse,"Nav","import","import");
             open.BorderBrush=ColorOf("#70797A");
@@ -344,6 +349,13 @@ namespace RCFRP
             if(to=="admin")await Perform(ReadMembers,null);
             if(to=="settings")await Perform(async delegate {await ReadStartup();Draw(true);},null);
         }
+        void BackToTunnels()
+        {
+            string origin=page=="apps"?"start":"tunnels.network";
+            Navigate("tunnels");
+            var button=Find<Button>(layer,origin)??Find<Button>(layer,"nav.tunnels");
+            if(button!=null)button.Focus();
+        }
         static TElement Find<TElement>(DependencyObject root,string id) where TElement:FrameworkElement
         {
             if(root==null)return null;
@@ -365,7 +377,7 @@ namespace RCFRP
             live.Clear();
             search=null;
             Navigation();
-            string title=SectionTitles[Array.IndexOf(Sections,page)];
+            string title=page=="apps"?"发布本机服务":page=="network"?"接入与中继":SectionTitles[Array.IndexOf(Sections,page)];
             var actions=new StackPanel{Orientation=Orientation.Horizontal};
             actions.VerticalAlignment=VerticalAlignment.Center;
             FrameworkElement body;
@@ -382,8 +394,15 @@ namespace RCFRP
             }
             var bar=new Border { Width=5, Height=26, Background=Yellow, VerticalAlignment=VerticalAlignment.Center };
             var heading=Columns("* a",H(Right(bar,12),T(title,compact?25:28,Ink,true)),actions);
+            var back=InTunnelSubview?Btn("返回隧道",BackToTunnels,"Quiet",null,"tunnels.back"):null;
+            if(back!=null)
+            {
+                back.HorizontalAlignment=HorizontalAlignment.Left;
+                back.ToolTip="返回隧道    Esc";
+            }
+            var header=back==null?(FrameworkElement)heading:V(Below(back,0),Below(heading,8));
             scroller=Scroll(Gap(Box(body),Pad,0,Pad,Pad));
-            surface.Child=Dock(scroller,Gap(heading,Pad,compact?19:25,Pad,20));
+            surface.Child=Dock(scroller,Gap(header,Pad,back!=null?8:compact?19:25,Pad,20));
             if(offset>0)scroller.ScrollToVerticalOffset(offset);
             foreach(var repaint in live.ToArray())repaint();
             if(focus!="")Dispatcher.BeginInvoke(DispatcherPriority.Loaded,new Action(()=>{

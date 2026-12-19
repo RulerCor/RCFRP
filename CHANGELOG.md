@@ -1,3 +1,19 @@
+# RCFRP v0.6.1
+
+## 一个隧道入口
+
+- 在「隧道」启停或编辑已保存的隧道，并复制访问地址。点「发布本机服务」选择运行中的程序，或手动填写端口。启用后会自动选中对应的隧道。
+- 从同一页面打开「接入与中继」，导入组织邀请、查看公网入口或生成自建部署包。
+- 已接入组织的用户可以直接更新 Windows 客户端。账号、隧道和邀请继续有效，无需升级节点就能使用新版界面。
+
+## One tunnel workspace
+
+- Use Tunnels to start or edit saved tunnels and copy access addresses. Publish a local service by picking a running app or entering its port. After publishing, the client opens the saved tunnel.
+- Open Access and Relays from the same workspace to import invitations, inspect public endpoints or create self-hosted deployment packages.
+- Windows clients can use the new interface with existing nodes, accounts, tunnels and invitations.
+
+[组织与玩家指南 / Organizations and players](https://github.com/RulerCor/RCFRP/blob/v0.6.1/docs/organization.md) · [更新指南 / Updates](https://github.com/RulerCor/RCFRP/blob/v0.6.1/docs/updates.md)
+
 # RCFRP v0.6.0
 
 ## 先登录 GitHub，再接入组织

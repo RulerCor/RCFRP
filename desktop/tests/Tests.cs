@@ -148,6 +148,7 @@ namespace RCFRP
             Left=-30000;Top=-30000;
             Show();
             Require(await Refresh(true),"initial status");
+            Require(Find<Button>(window,"nav.apps")==null&&Find<Button>(window,"nav.network")==null,"one top-level tunnel section");
             await Snap("01-welcome");
             await Snap("02-compact",850,610);
             await ReviewTicket(ticket);
@@ -177,7 +178,7 @@ namespace RCFRP
             var id=selected;
             await Click("toggle."+id);
             Require(!Selected.B("Enabled"),"pause");
-            await Click("nav.apps");
+            await Click("start");
             await Click("resume."+Identity(item));
             Require(Selected.S("Mode")=="balanced"&&Selected.Values("Allow").Single()=="127.0.0.0/8","ACL preserved on rapid resume");
             await Registered(Selected);
@@ -197,7 +198,7 @@ namespace RCFRP
             await Click("copy."+Target(Selected));
             Require(Copied==Target(Selected),"address copied");
             await Snap("09-visitor-running");
-            await Click("nav.apps");
+            await Click("start");
             Type("search",spare);
             await Click("prefill");
             await Click("dialog.submit");
@@ -226,7 +227,8 @@ namespace RCFRP
             await Refresh(false);
             await Snap("12-narrow",844,600);
             Require(Control<TextBlock>("distribution").Text=="入口会话分布","narrow live chart");
-            await Click("nav.network");
+            await Click("tunnels.network");
+            Require(page=="network"&&selected==id,"network tools preserve selected tunnel");
             await Snap("13-network");
             await Click("generate");
             Type("network.name","示例工作室");
@@ -235,7 +237,8 @@ namespace RCFRP
             await Snap("14-generator");
             await Click("dialog.submit");
             Require(Saved.Length>4&&Saved[0]==80&&Saved[1]==75,"generated deployment ZIP");
-            await Click("nav.tunnels");
+            await Click("tunnels.back");
+            Require(page=="tunnels"&&selected==id,"back returns to the same tunnel");
             await Click("export");
             Require(Json.Read(Encoding.UTF8.GetString(Saved)).S("Name")=="协作服务","export profile");
             await Click("archive");
@@ -266,7 +269,7 @@ namespace RCFRP
             await Click("nav.tunnels");
             await Click("toggle."+id);
             await Task.Delay(400);
-            await Click("nav.network");
+            await Click("tunnels.network");
             string group=Nodes[0].S("group");
             await Click("retire."+group);
             await Click("dialog.submit");
@@ -291,7 +294,8 @@ namespace RCFRP
             await Click("share");
             Require(Json.Read(Encoding.UTF8.GetString(Saved)).N("Schema")==1,"legacy visitor export");
             await Click("toggle."+id);
-            await Click("new");
+            await Click("start");
+            await Click("manual");
             Type("editor.name","开发站点");
             Type("editor.port",spare);
             Control<ComboBox>("editor.mode").SelectedIndex=3;
@@ -302,7 +306,7 @@ namespace RCFRP
             await Click("dialog.submit");
             Require(InDialog&&errorText.Text.Contains("证书"),"explicit automatic certificate consent");
             await Click("dialog.cancel");
-            await Click("new");
+            await Click("manual");
             Type("editor.name","语音");
             Type("editor.port",spare);
             Control<ComboBox>("editor.mode").SelectedIndex=2;
@@ -315,7 +319,7 @@ namespace RCFRP
             await Click("select."+id);
             await Click("archive");
             await Click("dialog.submit");
-            await Click("nav.apps");
+            await Click("start");
             Type("search",app);
             Control<ComboBox>("protocol").SelectedIndex=2;
             Control<ComboBox>("publish.mode").SelectedIndex=1;

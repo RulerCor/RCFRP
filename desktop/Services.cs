@@ -86,8 +86,8 @@ namespace RCFRP
 
         FrameworkElement Services(StackPanel buttons)
         {
-            if(Nodes.Count==0)return Empty("先接入组织网络","打开组织发来的 .rcorg 或 .rcfrp 文件。确认后，客户端会读取本机监听列表，由你决定开放哪个服务。",
-                Flow(Btn("选择接入文件",Browse,"Accent","import"),Btn("自建网络",OrganizationSetup)));
+            if(Nodes.Count==0)return Empty("先接入中继","打开组织发来的接入文件。接入后再选择要开放的本机程序。",
+                Flow(Btn("打开接入文件",Browse,"Accent","import"),NetworkSettingsButton()));
             buttons.Children.Add(Right(Btn("手动填写",NewProfile,"Button","add","manual")));
             buttons.Children.Add(RunBtn("刷新服务",Discover,"Accent","refresh","rescan"));
             var list=new StackPanel();
@@ -139,7 +139,8 @@ namespace RCFRP
             var input=Search("搜索进程或端口",serviceFilter,v=>{serviceFilter=v;serviceLimit=32;fill();});
             var searchLine=Columns("12* 136 11*",Right(WithHint(input,"搜索进程或端口")),Right(proto),edge);
             fill();
-            var controls=Card(V(searchLine,Below(Columns("a *",Right(team,16),note),12)),16);
+            var controls=Card(V(Help("选择这台电脑上的程序，启用后即可在隧道里查看和复制访问地址。"),
+                Below(searchLine,12),Below(Columns("a *",Right(team,16),note),12)),16);
             var summary=Gap(Columns("* a",count,T("仅列出本机回环或通配监听",14,Text)),1,17,1,11);
             return V(controls,summary,list);
         }

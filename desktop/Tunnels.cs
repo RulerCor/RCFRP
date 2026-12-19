@@ -147,12 +147,8 @@ namespace RCFRP
         FrameworkElement Tunnels(StackPanel buttons)
         {
             var saved=Profiles.Where(p=>!p.B("Archived")).ToList();
-            if(Nodes.Count!=0)
-            {
-                buttons.Children.Add(Right(Btn("新建隧道",NewProfile,"Button","add","new")));
-                buttons.Children.Add(Btn(Special==null?"一键启用":"添加其他服务",()=>Navigate("apps"),Special==null?"Accent":"Button","bolt","start"));
-            }
-            else if(saved.Count>0)buttons.Children.Add(Btn("导入文件",Browse,"Accent","import","start"));
+            if(Nodes.Count==0)buttons.Children.Add(NetworkSettingsButton());
+            else if(saved.Count>0)buttons.Children.Add(PublishButton(Special==null?"Accent":"Button"));
             if(saved.Count==0)
             {
                 if(Nodes.Count==0)
@@ -174,8 +170,8 @@ namespace RCFRP
                         Btn("导入访问文件",Browse,"Button","folder","welcome.visit")),22);
                     return V(start,Below(visit,16));
                 }
-                return Empty("选择要开放的本机服务","已接入 "+Nodes.Count+" 个入口。点击一键启用，直接选取正在监听的应用。服务还没开时，可以提前保存一条暂停的隧道。",
-                    Flow(Btn("选择本机服务",()=>Navigate("apps"),"Accent","bolt","empty.apps"),Btn("手动填写",NewProfile)));
+                return V(TunnelNetwork(),Below(Empty("发布你的第一个服务","先选择这台电脑上运行的程序。启用后会返回这里，你可以查看状态、暂停隧道或复制访问地址。",
+                    Flow(PublishButton())),14));
             }
             var list=new StackPanel();
             var detail=new Border();
@@ -208,7 +204,28 @@ namespace RCFRP
             fill();
             var left=V(finder,Below(list,12));
             var layout=narrow?(FrameworkElement)V(left,Below(detail,6)):Columns("11* 10*",Right(left,16),detail);
-            return V(metrics,Below(layout,18));
+            return V(Nodes.Count==0?null:TunnelNetwork(),Below(metrics,Nodes.Count==0?0:14),Below(layout,18));
+        }
+
+        Button PublishButton(string style="Accent")
+        {
+            return Btn("发布本机服务",()=>Navigate("apps"),style,"add","start");
+        }
+        Button NetworkSettingsButton()
+        {
+            return Btn("接入与中继",()=>Navigate("network"),"Button","network","tunnels.network");
+        }
+        FrameworkElement TunnelNetwork()
+        {
+            var groups=Nodes.GroupBy(n=>n.S("group")).ToList();
+            var first=Nodes[0];
+            string name=groups.Count>1?groups.Count+" 个网络":first.S("org");
+            if(name=="")name=first.B("managed")?"组织网络":"独立网络";
+            int relays=Nodes.Select(n=>n.S("edge")).Distinct().Count();
+            var label=T(name+"   ·   "+relays+" 台中继",15,Ink,true);
+            label.ToolTip=label.Text;
+            var info=Columns("a *",Right(Help("当前网络"),10),label);
+            return Card(Columns("* a",Right(info,10),NetworkSettingsButton()),11);
         }
 
         FrameworkElement Metrics()

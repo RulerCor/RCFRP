@@ -44,7 +44,8 @@ namespace RCFRP
         }
         FrameworkElement Networks(StackPanel actions)
         {
-            actions.Children.Add(Right(Btn("生成部署包",GenerateDialog,"Button",null,"generate")));
+            actions.Children.Add(Right(Btn("独立部署",GenerateDialog,"Button",null,"generate")));
+            actions.Children.Add(Right(Btn("搭建组织",OrganizationSetup,"Button",null,"org.setup")));
             actions.Children.Add(Btn("加入网络",Browse,"Accent","import","join"));
             if(Nodes.Count==0)
                 return Empty("连接组织提供的中继","加入已有网络，或生成包含每台 Linux 中继所需配置的部署包。接入文件包含凭据，请与访问文件分开保存。",
@@ -67,14 +68,15 @@ namespace RCFRP
                         var items=Profiles.Where(p=>p.B("Enabled")&&!Visitor(p)&&UDP(p)==udp&&p.Values("Edges").Contains(key)).ToList();
                         bool on=n.B(udp?"udpReady":"ready");
                         bool error=n.S(udp?"udpPhase":"phase")=="error";
-                        string label=items.Count==0?"空闲":on?"已注册":error?"注册失败":"注册中";
+                        bool held=n.B("managed")&&n.S("assigned")!="";
+                        string label=items.Count==0?(held?"已分配":"空闲"):on?"已注册":error?"注册失败":"注册中";
                         var state=Flag(label,items.Count==0?Text:on?Green:error?Red:Orange);
                         var traffic=T("",14,Text);
                         live.Add(delegate{
                             var current=Node(key);
                             traffic.Text=current.N(udp?"udpSessions":"sessions")+" 会话   "+Rate(current.D(udp?"udpMbps":"Mbps"))+" Mbps";
                         });
-                        var desc=T(items.Count==0?"可用于新隧道":String.Join("、",items.Select(p=>p.S("Name"))),15,Text);
+                        var desc=T(items.Count==0?(held?"组织端口已保留":"可用于新隧道"):String.Join("、",items.Select(p=>p.S("Name"))),15,Text);
                         desc.ToolTip=desc.Text;
                         view.Children.Add(Below(Columns("62 98 * a",Badge(udp?"UDP":"TCP"),state,Right(desc),traffic),6));
                     }

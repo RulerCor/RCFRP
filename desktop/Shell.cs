@@ -33,7 +33,8 @@ namespace RCFRP
         long feedbackEnd;
         Map data;
         string page="tunnels",selected="",stamp="",filter="",serviceFilter="",protocolFilter="",choice="";
-        bool balanced,busy,refreshing,narrow,compact,failed;
+        int routeMode;
+        bool busy,refreshing,narrow,compact,shortWindow,failed;
         int serial,editVersion;
         ScrollViewer scroller;
         Button defaultButton;
@@ -82,10 +83,10 @@ namespace RCFRP
             Content=window;
             SizeChanged+=delegate
             {
-                bool a=ActualWidth<1040, b=ActualWidth<955;
-                if(narrow!=a || compact!=b)
+                bool a=ActualWidth<1040, b=ActualWidth<955, c=ActualHeight<710;
+                if(narrow!=a || compact!=b || shortWindow!=c)
                 {
-                    narrow=a;compact=b;
+                    narrow=a;compact=b;shortWindow=c;
                     if(data!=null)Draw(true);
                 }
                 if(modal!=null)modal.MaxWidth=Math.Max(380,ActualWidth-50);
@@ -135,7 +136,7 @@ namespace RCFRP
             if(ctrl&&e.Key==Key.O){Browse();e.Handled=true;}
             if(ctrl&&e.Key==Key.N){NewProfile();e.Handled=true;}
             if(ctrl&&e.Key==Key.F&&search!=null){search.Focus();search.SelectAll();e.Handled=true;}
-            if(ctrl&&e.Key>=Key.D1&&e.Key<=Key.D6){Navigate(Sections[(int)e.Key-(int)Key.D1]);e.Handled=true;}
+            if(ctrl&&e.Key>=Key.D1&&e.Key<=Key.D8){Navigate(Sections[(int)e.Key-(int)Key.D1]);e.Handled=true;}
             if(e.Key==Key.F5){RefreshPage();e.Handled=true;}
         }
 
@@ -161,6 +162,7 @@ namespace RCFRP
             catch(Exception){ /* The parent closes both pipes during replacement. */ }
         }
 
+        void ScheduleDiscover(){Dispatcher.BeginInvoke(new Action(async delegate{if(page=="apps"&&!busy)await Perform(Discover,null);}));}
         void ScheduleImport(){Dispatcher.BeginInvoke(new Action(ProcessImports));}
         void QueueImport(Func<Task> fn)
         {
@@ -225,33 +227,37 @@ namespace RCFRP
             footerAction.Text=warning?"请检查":"";
         }
 
-        static readonly string[] Sections={"tunnels","apps","network","archive","events","settings"};
-        static readonly string[] SectionTitles={"我的隧道","本机服务","组织网络","存档与历史","运行记录","设置与更新"};
+        static readonly string[] Sections={"tunnels","apps","network","archive","events","settings","account","admin"};
+        static readonly string[] SectionTitles={"我的隧道","本机服务","组织网络","存档与历史","运行记录","设置与更新","账号与用量","组织管理"};
         void Navigation()
         {
             var nav=new StackPanel();
-            menu.Width=compact?158:196;
+            menu.Width=compact?166:196;
             var word=H(Right(Brand(compact?30:35),9),Tech("RCFRP",compact?25:29,White,true));
-            nav.Children.Add(Gap(word,compact?16:21,29,0,28));
-            nav.Children.Add(Gap(Rule(DarkLine),16,0,16,18));
+            nav.Children.Add(Gap(word,compact?16:21,shortWindow?17:29,0,shortWindow?15:28));
+            nav.Children.Add(Gap(Rule(DarkLine),16,0,16,shortWindow?9:18));
             for(int i=0;i<Sections.Length;i++)
             {
                 string key=Sections[i],label=SectionTitles[i];
+                if(key=="admin"&&!Account.B("Admin"))continue;
                 bool current=page==key;
                 Brush color=current?Ink:White;
                 var b=Btn(label,()=>Navigate(key),"Nav",null,"nav."+key);
                 b.ToolTip=label+"    Ctrl + "+(i+1);
+                if(compact||shortWindow)b.Padding=new Thickness(compact?8:13,5,compact?6:13,5);
+                if(shortWindow)b.MinHeight=39;
                 if(current){b.Background=Yellow;b.Foreground=Ink;b.BorderBrush=Yellow;}
                 var text=T(label,compact?15:16,color,current);
                 var marker=Update.S("Phase");
                 bool available=key=="settings"&&(marker=="waiting"||marker=="available"||marker=="ready");
                 b.Content=Columns("a * a",Right(Glyph(key,color,compact?18:20),compact?9:13),text,
                     available?Dot(current?Coal:Yellow):null);
-                nav.Children.Add(Gap(b,compact?7:11,0,compact?7:11,4));
-                if(i==2)nav.Children.Add(Gap(Rule(DarkLine),16,11,16,14));
+                nav.Children.Add(Gap(b,compact?7:11,0,compact?7:11,shortWindow?2:4));
+                if(i==2)nav.Children.Add(Gap(Rule(DarkLine),16,shortWindow?6:11,16,shortWindow?7:14));
             }
             var open=Btn("导入文件",Browse,"Nav","import","import");
             open.BorderBrush=ColorOf("#70797A");
+            if(shortWindow)open.MinHeight=39;
             open.HorizontalContentAlignment=HorizontalAlignment.Center;
             open.ToolTip="导入组织接入、访问文件或隧道配置    Ctrl + O";
             var version=Tech("v"+Program.Version,16,White);
@@ -265,7 +271,7 @@ namespace RCFRP
             var routes=Profiles.Select(p=>p.S("ID")+data.Obj("access").Obj(p.S("ID")).B("Bound")+Access(p).Rows("Paths").Any(x=>x.N("Sessions")>0)+Local(p)+
                 data.Obj("certificates").S(p.S("Domain"))+data.Obj("routeCertificates").S(p.S("ID")).Length);
             var ev=data.Rows("events").LastOrDefault();
-            return Revision+"/"+String.Join(",",phases)+String.Join(",",routes)+data.Rows("archives").Count+
+            return AccountStamp()+"/"+Revision+"/"+String.Join(",",phases)+String.Join(",",routes)+data.Rows("archives").Count+
                 Update.S("Phase")+Update.S("Latest")+Update.S("LastResult")+Update.S("Checked")+
                 (page=="events"?ev.S("At"):"");
         }
@@ -279,7 +285,14 @@ namespace RCFRP
                 if(epoch!=serial)return false;
                 if(state==null||state.S("product")!="RCFRP"||state.Obj("current")==null)
                     throw new Notice("本机工作区未就绪。");
+                bool justJoined=data!=null&&!Me.B("Approved")&&state.Obj("account").Obj("Status").Obj("User").B("Approved");
                 data=state;
+                if(!Account.B("Admin")){adminData=null;if(page=="admin"){CloseDialog();page="account";}}
+                if(justJoined)Notify("组织已批准，登录成功");
+                if(justJoined&&page=="account"&&!InDialog&&Nodes.Count>0&&!busy){
+                    page="apps";services=null;
+                    ScheduleDiscover();
+                }
                 samples.Enqueue(Throughput());
                 while(samples.Count>48)samples.Dequeue();
                 if(failed){force=true;failed=false;Notify("已重新连接本机核心");}
@@ -313,15 +326,19 @@ namespace RCFRP
             if(busy)return;
             await Perform(async delegate{
                 if(page=="apps")await Discover();
+                if(page=="admin")await ReadMembers();
+                if(page=="account")await AccountAction("refresh");
                 if(await Refresh(true))Notify("已刷新");
             },null);
         }
         async void Navigate(string to)
         {
-            if(busy||InDialog||data==null)return;
+            if(busy||InDialog||data==null||to=="admin"&&!Account.B("Admin"))return;
             page=to;
+            if(to=="admin")adminData=null;
             Draw(false);
             if(to=="apps")await Perform(Discover,null);
+            if(to=="admin")await Perform(ReadMembers,null);
             if(to=="settings")await Perform(async delegate {await ReadStartup();Draw(true);},null);
         }
         static TElement Find<TElement>(DependencyObject root,string id) where TElement:FrameworkElement
@@ -356,6 +373,8 @@ namespace RCFRP
                 case "archive":body=Archive(actions);break;
                 case "events":body=Events(actions);break;
                 case "settings":body=Settings(actions);break;
+                case "account":body=AccountPage(actions);break;
+                case "admin":body=AdminPage(actions);break;
                 default:body=Tunnels(actions);break;
             }
             var bar=new Border { Width=5, Height=26, Background=Yellow, VerticalAlignment=VerticalAlignment.Center };

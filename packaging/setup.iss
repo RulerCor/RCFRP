@@ -47,9 +47,13 @@ ClickFinish=点击「完成」启动客户端。
 [Tasks]
 Name: startup; Description: "登录 Windows 时在托盘启动"
 Name: desktop; Description: "在桌面创建快捷方式"
-Name: associate; Description: "双击打开组织接入文件和多入口访问文件"
-Name: review; Description: "安装后预览同目录的 client.rcfrp，确认后加入组织"; Check: HasNetworkFile
+Name: associate; Description: "双击打开组织邀请、接入文件和多入口访问文件"
+Name: review; Description: "安装后预览同目录的组织邀请或接入文件，确认后加入"; Check: HasNetworkFile
 [Registry]
+Root: HKCU; Subkey: "Software\Classes\.rcorg"; ValueType: string; ValueData: "RCFRP.Organization"; Tasks: associate; Flags: uninsdeletevalue uninsdeletekeyifempty
+Root: HKCU; Subkey: "Software\Classes\RCFRP.Organization"; ValueType: string; ValueData: "RCFRP 组织邀请"; Tasks: associate; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\RCFRP.Organization\DefaultIcon"; ValueType: string; ValueData: """{app}\RCFRP.exe"",0"; Tasks: associate
+Root: HKCU; Subkey: "Software\Classes\RCFRP.Organization\shell\open\command"; ValueType: string; ValueData: """{app}\RCFRP.exe"" -open-file ""%1"""; Tasks: associate
 Root: HKCU; Subkey: "Software\Classes\.rcfrp"; ValueType: string; ValueData: "RCFRP.Network"; Tasks: associate; Flags: uninsdeletevalue uninsdeletekeyifempty
 Root: HKCU; Subkey: "Software\Classes\.rcroute"; ValueType: string; ValueData: "RCFRP.Route"; Tasks: associate; Flags: uninsdeletevalue uninsdeletekeyifempty
 Root: HKCU; Subkey: "Software\Classes\RCFRP.Network"; ValueType: string; ValueData: "RCFRP 组织网络"; Tasks: associate; Flags: uninsdeletekey
@@ -68,8 +72,9 @@ Name: "{userprograms}\RCFRP\RCFRP"; Filename: "{app}\RCFRP.exe"; WorkingDir: "{a
 Name: "{userdesktop}\RCFRP"; Filename: "{app}\RCFRP.exe"; WorkingDir: "{app}"; Parameters: "-open"; Tasks: desktop
 Name: "{userprograms}\RCFRP\Stop RCFRP"; Filename: "{app}\stop.cmd"; Flags: runminimized
 Name: "{userstartup}\RCFRP"; Filename: "{app}\RCFRP.exe"; WorkingDir: "{app}"; Parameters: "-background"; Tasks: startup
+Name: "{userprograms}\RCFRP\Minecraft Java 服主工具"; Filename: "{app}\RCFRP.exe"; WorkingDir: "{app}"; Parameters: "-minecraft-settings"
 [Run]
-Filename: "{app}\RCFRP.exe"; WorkingDir: "{app}"; Parameters: "-open-file ""{src}\client.rcfrp"""; Check: ReviewNetwork; Flags: nowait skipifsilent
+Filename: "{app}\RCFRP.exe"; WorkingDir: "{app}"; Parameters: "-open-file ""{code:InvitationPath}"""; Check: ReviewNetwork; Flags: nowait skipifsilent
 Filename: "{app}\RCFRP.exe"; WorkingDir: "{app}"; Parameters: "-open"; Check: not ReviewNetwork; Flags: nowait skipifsilent
 [UninstallDelete]
 Type: files; Name: "{app}\.rcfrp-desktop\RCFRP.Desktop-*.exe"
@@ -78,9 +83,15 @@ Type: files; Name: "{app}\RCFRP.exe.previous"
 Type: files; Name: "{app}\.rcfrp-update\RCFRP.exe"
 Type: dirifempty; Name: "{app}\.rcfrp-update"
 [Code]
+function InvitationPath(Param: String): String;
+begin
+  Result := ExpandConstant('{src}\organization.rcorg');
+  if not FileExists(Result) then Result := ExpandConstant('{src}\client.rcfrp');
+end;
+
 function HasNetworkFile: Boolean;
 begin
-  Result := FileExists(ExpandConstant('{src}\client.rcfrp'));
+  Result := FileExists(InvitationPath(''));
 end;
 
 function ReviewNetwork: Boolean;

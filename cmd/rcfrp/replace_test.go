@@ -44,7 +44,7 @@ func TestClientBinaryUpgrade(t *testing.T) {
 	src, home := filepath.Join(root, "testsrc"), filepath.Join(root, "install")
 	check(t, os.Mkdir(src, 0700))
 	check(t, os.Mkdir(home, 0700))
-	for _, f := range []string{"go.mod", "go.sum", "version.go", "cmd/rcfrp", "internal/update"} {
+	for _, f := range []string{"go.mod", "go.sum", "version.go", "cmd/rcfrp", "internal/update", "internal/cluster"} {
 		from := filepath.Join("../..", f)
 		to := filepath.Join(src, f)
 		st, err := os.Stat(from)

@@ -44,7 +44,7 @@ func exeName() string {
 }
 func (r *router) quietLocked(now time.Time, immediate bool) bool {
 	r.pruneReservations(now)
-	if r.uiBusy.Load() || len(r.reservations) > 0 || r.draining || r.generating.Load() || len(r.slots) > 0 || !immediate && now.Sub(r.lastBusy) < time.Minute {
+	if r.changing || r.accountBusy.Load() || r.org != nil && r.org.cancel != nil || r.uiBusy.Load() || len(r.reservations) > 0 || r.draining || r.generating.Load() || len(r.slots) > 0 || !immediate && now.Sub(r.lastBusy) < time.Minute {
 		return false
 	}
 	for _, n := range r.nodes {

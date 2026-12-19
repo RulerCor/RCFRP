@@ -84,6 +84,14 @@ func TestNativeDesktopFlow(t *testing.T) {
 	scanner := bufio.NewScanner(stdout)
 	scanner.Buffer(make([]byte, 8192), 2<<20)
 	changed, reviewed, services, joins, shares := 0, 0, 0, 0, 0
+	var players []net.Conn
+	closePlayers := func() {
+		for _, c := range players {
+			c.Close()
+		}
+		players = nil
+	}
+	defer closePlayers()
 	last := time.Now()
 	for scanner.Scan() {
 		var q shellRequest
@@ -91,6 +99,28 @@ func TestNativeDesktopFlow(t *testing.T) {
 			t.Fatalf("unexpected WPF request: %v", err)
 		}
 		switch q.Action {
+		case "fixture-java-open":
+			wait(t, func() bool { return len(r.slots) == 0 })
+			// Leave all game connections open until WPF has rendered the live counters.
+			transferred := 0
+			for i := range 30 {
+				c, moved, err := simulatedPlayerWithEcho("rcfrp.127-0-0-1.sslip.io", port(public), i, 766+i%10, true)
+				check(t, err)
+				players = append(players, c)
+				if moved {
+					transferred++
+				}
+			}
+			if transferred != 15 {
+				t.Fatalf("unexpected MC distribution: %d transfers", transferred)
+			}
+			check(t, enc.Encode(shellReply{ID: q.ID}))
+			continue
+		case "fixture-java-close":
+			closePlayers()
+			wait(t, func() bool { return len(r.slots) == 0 })
+			check(t, enc.Encode(shellReply{ID: q.ID}))
+			continue
 		case "status":
 			if elapsed := time.Since(last); elapsed > time.Second {
 				r.sample(elapsed.Seconds())

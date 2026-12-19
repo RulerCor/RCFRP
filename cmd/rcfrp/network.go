@@ -160,7 +160,7 @@ func (r *router) join(b network) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	base := len(r.nodes)
-	if r.draining {
+	if r.changing || r.draining {
 		return errors.New("客户端正在更新")
 	}
 	total := base

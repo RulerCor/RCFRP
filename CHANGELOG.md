@@ -1,3 +1,21 @@
+# RCFRP v0.5.0
+
+## 统一 Hub、GitHub 登录与 Minecraft 单地址
+
+- Minecraft Java 玩家在多人游戏中填入服主复制的地址即可连接，无需安装 RCFRP 或登录组织。支持协议 766–775 的新登录可按会话和下行负载自动分流。其他版本沿原入口直达。服主可用桌面工具备份并开启 `accepts-transfers`，重启游戏服后验证模组兼容性。免费测试域名依赖第三方 DNS 和首入口。
+- 一个 Hub 统一管理多台 Linux 中继。Windows 原生桌面端支持 GitHub 设备授权、成员审批、管理员、设备端口回收和中继状态查看。Owner 可暂停节点的新隧道注册、调整各等级额度。新组织默认需要审批。
+- 普通用户默认每条 10 Mbps、1 条、每月 100 GB。VIP 每条 25 Mbps、2 条、每月 500 GB。Owner 默认不限。多设备共享名额，同一隧道的节点和上下行共享速率。月流量按 UTC 自然月双向统计。
+- 发布者只需组织邀请 `organization.rcorg`。部署包和节点配置需要保密。保留原独立网络及通用 TCP、UDP、网站和可选访客选路。升级前备份工作区。新服务支持签名空闲更新，Hub 不可用时托管隧道的授权续期也会受影响。
+
+## Shared Hub, GitHub accounts and a single Minecraft address
+
+- Java players paste one address in Multiplayer. No RCFRP installation or organization login is required. New logins on protocols 766–775 can follow native transfers based on sessions and downstream load. Other versions stay on the original path. Hosts can back up and enable `accepts-transfers` in the desktop tool, restart the game server and check their mods. Temporary names depend on external DNS and the first relay.
+- Manage Linux relays from one Hub. The native Windows client supports GitHub device login, member approval, roles, port recovery and relay status. Owners control new tunnel registrations and plan limits. Approval is required by default.
+- Standard starts at 10 Mbps per tunnel, one tunnel and 100 GB/month. VIP starts at 25 Mbps, two tunnels and 500 GB/month. Owner defaults to unlimited. Devices share assignments. All paths and directions share the tunnel rate. Monthly usage counts both directions in UTC.
+- Send only `organization.rcorg` to publishers. Keep deployment bundles and node files private. Standalone networks, TCP, UDP, web and optional visitor routing remain available. Back up before upgrading. Managed nodes support signed idle updates and depend on the Hub to renew authorization.
+
+[组织和玩家指南 / Organizations and players](https://github.com/RulerCor/RCFRP/blob/v0.5.0/docs/organization.md) · [独立部署 / Standalone](https://github.com/RulerCor/RCFRP/blob/v0.5.0/docs/deployment.md) · [软件更新 / Updates](https://github.com/RulerCor/RCFRP/blob/v0.5.0/docs/updates.md)
+
 # RCFRP v0.4.0
 
 ## Windows 原生桌面与多人均衡

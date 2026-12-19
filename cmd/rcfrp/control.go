@@ -137,7 +137,7 @@ func commandPath(action string) (string, string, error) {
 		return "GET", "/status", nil
 	case "history":
 		return "GET", "/status?full=1", nil
-	case "change", "join", "services", "share", "update", "generate", "network", "open-file", "activate", "quit":
+	case "change", "join", "services", "share", "update", "generate", "network", "organization", "open-file", "activate", "quit":
 		return "POST", "/" + action, nil
 	default:
 		return "", "", errors.New("unknown local command")

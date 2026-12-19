@@ -103,10 +103,10 @@ namespace RCFRP
                 {
                     case "balanced":tip.Text="需要至少两个入口，发布端根据会话和速率分配新连接。对方须用 RCFRP 打开访问文件。";break;
                     case "udp":tip.Text="请先放行中继的 UDP 业务端口，同一来源会使用相同线路。";break;
-                    case "http":tip.Text="按 HTTP Host 分流，支持同一入口的多个网站。";break;
+                    case "http":tip.Text="按 HTTP Host 分流。独立网络可在同一入口发布多个网站，组织隧道各用一个端口。";break;
                     case "https":tip.Text="按 TLS SNI 分流，证书和 HTTPS 由你的目标服务提供。";break;
                     case "webtls":tip.Text="对自管域名申请和续签公开证书，要求可达的公网 443 入口。目标服务接收 HTTP。";break;
-                    case "auto":tip.Text="Java 协议 766 至 774 可在登录时转移到其他入口。需要服务端允许转移。";break;
+                    case "auto":tip.Text="发一个地址即可。Java 协议 766 至 775 在登录时选择入口。需要服务端允许转移。";break;
                     case "direct":tip.Text="仅解析 Minecraft Java 握手，保持原入口。其他应用请选择通用 TCP。";break;
                     default:tip.Text="可直接分享单个公网地址。用访问文件时，访客会根据自己的连接状况选择入口。";break;
                 }
@@ -123,7 +123,7 @@ namespace RCFRP
                 {
                     string k=Endpoint(n);
                     var owner=PortOwner(n,p);
-                    bool valid=type!="webtls"||n.N("port")==443;
+                    bool valid=(type!="webtls"||n.N("port")==443)&&(!n.B("managed")||n.S("assigned")==""||n.S("assigned")==seed.S("ID"));
                     if(!valid)chosen.Remove(k);
                     var check=Check("edge."+k,k+"   "+n.S("org")+(owner==null?"":"   ·   "+owner.S("Name")+" 使用中"),chosen.Contains(k));
                     check.IsEnabled=valid;

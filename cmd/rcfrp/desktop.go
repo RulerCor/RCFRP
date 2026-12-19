@@ -12,14 +12,24 @@ type shortcut struct {
 	Enabled            bool
 }
 
+func playerAddress(n *edge) string {
+	name := "rcfrp." + strings.ReplaceAll(n.host, ".", "-") + ".sslip.io"
+	if n.port != 25565 {
+		name += fmt.Sprintf(":%d", n.port)
+	}
+	return name
+}
 func publicAddress(p profile, n *edge) string {
+	if p.Mode == "auto" {
+		return playerAddress(n)
+	}
 	if p.web() {
 		if p.Mode == "http" && n.port == 80 || p.Mode == "https" && n.port == 443 {
 			return p.Mode + "://" + p.Domain
 		}
 		return fmt.Sprintf("%s://%s:%d", p.Mode, p.Domain, n.port)
 	}
-	if (p.Mode == "auto" || p.Mode == "direct") && n.port == 25565 {
+	if p.Mode == "direct" && n.port == 25565 {
 		return n.host
 	}
 	return n.key()
@@ -29,7 +39,7 @@ func (r *router) shortcuts() (int, []shortcut) {
 	defer r.mu.Unlock()
 	rows := []shortcut{}
 	for _, p := range r.book.Current.Items {
-		if p.Archived {
+		if p.Archived || !visibleIn(p, r.scopeLocked()) {
 			continue
 		}
 		proto := "tcp"
@@ -43,7 +53,7 @@ func (r *router) shortcuts() (int, []shortcut) {
 			}
 		} else if p.Enabled && p.Mode != "balanced" {
 			for _, n := range r.nodes {
-				if !slices.Contains(p.Edges, n.key()) {
+				if !p.on(n) || !slices.Contains(p.Edges, n.key()) {
 					continue
 				}
 				if ready, _ := n.status(proto); ready {

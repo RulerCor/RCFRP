@@ -10,6 +10,8 @@ import (
 
 type nativeShell struct{}
 
+func minecraftSettings() { showError("The server.properties helper requires Windows.") }
+
 func (r *router) confirmExit(_ uintptr) bool { return r.quiet(time.Now(), true) }
 
 func (r *router) present(ticket string) {

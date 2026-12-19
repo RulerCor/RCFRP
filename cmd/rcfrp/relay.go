@@ -40,6 +40,9 @@ func (n *edge) proxyName(protocol string) string {
 	return "rcfrp-" + protocol + "-" + strconv.Itoa(n.port)
 }
 func (n *edge) status(protocol string) (bool, string) {
+	if n.managed != nil {
+		return n.managed.status(protocol)
+	}
 	if n.relay == nil {
 		return n.up != nil && n.up(), ""
 	}
@@ -81,6 +84,7 @@ func (r *router) configFor(group *relay) ([]v1.ProxyConfigurer, []string) {
 // Called with the library lock held. Only register active listeners. Updates
 // affecting the target or Host rules do not disturb other active streams.
 func (r *router) reconcile() {
+	r.reconcileManaged()
 	for _, n := range r.nodes {
 		n.updateDatagrams(r.lookup(n, true))
 	}

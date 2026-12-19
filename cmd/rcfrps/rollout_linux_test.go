@@ -25,30 +25,37 @@ exit 0
 	}
 	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
 	t.Setenv("ATTEMPTS", log)
-	for _, fail := range []string{"0", "1"} {
-		t.Setenv("FAIL_B", fail)
-		if e := os.WriteFile(log, nil, 0600); e != nil {
-			t.Fatal(e)
-		}
-		e := exec.Command("sh", "../../scripts/rollout.sh", "v1.2.3", "17443", "edge-a", "edge-b", "edge-c").Run()
-		if (e != nil) != (fail == "1") {
-			t.Fatal(e)
-		}
-		b, e := os.ReadFile(log)
-		if e != nil {
-			t.Fatal(e)
-		}
-		lines := strings.Split(strings.TrimSpace(string(b)), "\n")
-		expected := 6
-		if fail == "1" {
-			expected = 5
-		}
-		if len(lines) != expected {
-			t.Fatal(lines)
-		}
-		for j, line := range lines {
-			if !strings.Contains(line, "edge-"+string(rune('a'+j%3))+" sudo -n /opt/rcfrp-17443/rcfrps update --require v1.2.3") || strings.Contains(line, "--apply") != (j >= 3) {
-				t.Fatal(line)
+	for _, mode := range []string{"", "org-"} {
+		for _, fail := range []string{"0", "1"} {
+			t.Setenv("FAIL_B", fail)
+			if e := os.WriteFile(log, nil, 0600); e != nil {
+				t.Fatal(e)
+			}
+			args := []string{"../../scripts/rollout.sh"}
+			if mode != "" {
+				args = append(args, "--organization")
+			}
+			args = append(args, "v1.2.3", "17443", "edge-a", "edge-b", "edge-c")
+			e := exec.Command("sh", args...).Run()
+			if (e != nil) != (fail == "1") {
+				t.Fatal(e)
+			}
+			b, e := os.ReadFile(log)
+			if e != nil {
+				t.Fatal(e)
+			}
+			lines := strings.Split(strings.TrimSpace(string(b)), "\n")
+			expected := 6
+			if fail == "1" {
+				expected = 5
+			}
+			if len(lines) != expected {
+				t.Fatal(lines)
+			}
+			for j, line := range lines {
+				if !strings.Contains(line, "edge-"+string(rune('a'+j%3))+" sudo -n /opt/rcfrp-"+mode+"17443/rcfrps update --require v1.2.3") || strings.Contains(line, "--apply") != (j >= 3) {
+					t.Fatal(line)
+				}
 			}
 		}
 	}

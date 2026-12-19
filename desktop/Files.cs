@@ -18,7 +18,7 @@ namespace RCFRP
         {
             if(InDialog||busy||data==null)return;
             var d=new OpenFileDialog{Title="选择组织、访问或隧道文件",CheckFileExists=true,Multiselect=false,RestoreDirectory=true,
-                Filter="RCFRP 文件|*.rcfrp;*.rcroute;*.json|组织接入文件|*.rcfrp|访问文件|*.rcroute|隧道配置|*.json"};
+                Filter="RCFRP 文件|*.rcorg;*.rcfrp;*.rcroute;*.json|组织邀请|*.rcorg|独立接入文件|*.rcfrp|访问文件|*.rcroute|隧道配置|*.json"};
             if(d.ShowDialog(this)==true)QueueImport(()=>ReviewDisk(d.FileName));
         }
         async Task ReviewTicket(string ticket)
@@ -54,6 +54,7 @@ namespace RCFRP
         async Task Review(Map file)
         {
             if(file==null)throw new Notice("无法识别文件。");
+            if(file.Obj("Organization")!=null){ReviewInvitation(file);return;}
             var relay=file.Rows("Nodes");
             if(relay.Count!=0&&file.N("Schema")==1)
             {

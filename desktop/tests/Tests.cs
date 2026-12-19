@@ -24,7 +24,7 @@ namespace RCFRP
             {
                 var app=Program.Start();
                 var pipe=new Pipe(app.Dispatcher);
-                var shell=new Shell(pipe);
+                var shell=new Shell(new AccountFixture(pipe));
                 app.MainWindow=shell;
                 pipe.Run();
                 app.Dispatcher.BeginInvoke(new Action(async delegate {
@@ -159,9 +159,8 @@ namespace RCFRP
             await Snap("04-service");
             await Click("rescan");
             Require(serviceFilter==app,"service filter survived refresh");
-            var toggle=Control<CheckBox>("balanced");
-            toggle.IsChecked=true;
-            toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var toggle=Control<ComboBox>("publish.mode");
+            toggle.SelectedIndex=2;
             await Snap("05-balanced");
             await Click("fast."+Identity(item));
             Require(page=="tunnels"&&Profiles.Count==1&&Selected.S("Mode")=="balanced","one-click publish");
@@ -313,6 +312,33 @@ namespace RCFRP
             await Registered(Selected);
             await Snap("22-udp-stopped-app");
             await Click("toggle."+selected);
+            await Click("select."+id);
+            await Click("archive");
+            await Click("dialog.submit");
+            await Click("nav.apps");
+            Type("search",app);
+            Control<ComboBox>("protocol").SelectedIndex=2;
+            Control<ComboBox>("publish.mode").SelectedIndex=1;
+            Require(protocolFilter=="tcp","MC selects TCP from UDP");
+            await Snap("23-java-quick");
+            await Click("fast."+Identity(item));
+            Require(Selected.S("Mode")=="auto"&&Selected.Values("Edges").Length==2,"Java one-click single address");
+            await Registered(Selected);
+            var player=Active(Selected).First().S("player");
+            Require(player.StartsWith("rcfrp.")&&player.Contains(".sslip.io:"),"Java server address");
+            await core.Call("fixture-java-open",null);
+            await Refresh(false);
+            Require(Active(Selected).Count==2&&Active(Selected).All(n=>n.N("sessions")==15),"30 Java sessions on one address");
+            await Snap("24-java-address");
+            Console.Error.WriteLine("Live WPF frame with 30 Java logins at one address, 15 per relay.");
+            await Click("copy."+player);
+            Require(Copied==player&&Find<Button>(window,"share")==null,"Java address copied, no visitor grant");
+            foreach(var n in Active(Selected))
+                Require(Find<Button>(window,"copy."+Endpoint(n))==null,"per-edge address buttons hidden");
+            await core.Call("fixture-java-close",null);
+            await TestServerProperties();
+            await Click("toggle."+selected);
+            await TestAccount();
             await ReviewDisk(client);
             Require(InDialog,"disk preview");
             await Click("dialog.cancel");

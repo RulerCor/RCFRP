@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/RulerCor/RCFRP/internal/cluster"
 )
 
 func TestImportTickets(t *testing.T) {
@@ -57,5 +59,34 @@ func TestImportTickets(t *testing.T) {
 	check(t, os.WriteFile(path, append(raw, ' '), 0600))
 	if get(ticket, r.nonce).Code != 409 {
 		t.Fatal("changed import")
+	}
+
+	prev, rev := len(r.nodes), r.book.Current.Version
+	nodes, e := cluster.Provision(cluster.Setup{Name: "Example", Hosts: "127.0.0.1,127.0.0.2", Pool: "20501-20508", Control: 18443, OwnerID: 11, ClientID: "OAuthFixtureApplication"})
+	check(t, e)
+	invite, e := filepath.Abs("organization.rcorg")
+	check(t, e)
+	public, e := json.Marshal(nodes[0].Network)
+	check(t, e)
+	check(t, os.WriteFile(invite, public, 0600))
+	id, e := stageImport(invite)
+	check(t, e)
+	if get(id, "").Code != 403 {
+		t.Fatal("anonymous read")
+	}
+	w = get(id, r.nonce)
+	if w.Code != 200 || !bytes.Equal(w.Body.Bytes(), public) || get(id, r.nonce).Code != 410 || bytes.Contains(w.Body.Bytes(), []byte("PrivateKey")) {
+		t.Fatal("invitation handoff")
+	}
+	if len(r.nodes) != prev || r.book.Current.Version != rev || r.org != nil {
+		t.Fatal("opening a file must not sign in or publish")
+	}
+	private, e := json.Marshal(nodes[0])
+	check(t, e)
+	for _, malformed := range [][]byte{private, raw, append(bytes.Clone(public), []byte("{}")...), bytes.Replace(public, []byte("127.0.0.2"), []byte("127.0.0.3"), 1)} {
+		check(t, os.WriteFile(invite, malformed, 0600))
+		if _, e := stageImport(invite); e == nil {
+			t.Fatal("unexpected invitation format accepted")
+		}
 	}
 }

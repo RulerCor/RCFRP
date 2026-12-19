@@ -44,10 +44,18 @@ namespace RCFRP
         [STAThread]
         static void Main(string[] args)
         {
-            if (args.Length != 1 || args[0] != "-pipe") return;
+            bool minecraft=args.Length==1&&args[0]=="-minecraft"||args.Length==0&&
+                String.Equals(Path.GetFileName(Assembly.GetExecutingAssembly().Location),"RCFRP.Minecraft.exe",StringComparison.OrdinalIgnoreCase);
+            if (!minecraft&&(args.Length != 1 || args[0] != "-pipe")) return;
             try
             {
                 var app = Start();
+                if(minecraft)
+                {
+                    app.ShutdownMode=ShutdownMode.OnMainWindowClose;
+                    app.Run(Shell.HostTool());
+                    return;
+                }
                 var channel = new Pipe(app.Dispatcher);
                 var shell = new Shell(channel);
                 app.MainWindow = shell;
@@ -121,7 +129,7 @@ namespace RCFRP
     }
 
     // The parent owns the two anonymous pipe handles. There is no embedded
-    // browser, remote page, HTTP client or external navigation in this window.
+    // browser. Only the explicit login action opens GitHub in the system browser.
     internal sealed class Pipe : ICore
     {
         readonly StreamReader reader = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false), false, 32768);

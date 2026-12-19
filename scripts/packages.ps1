@@ -6,6 +6,7 @@ function New-RCFRPPortableArchive {
         'NOTICE'='NOTICE'
         'README.md'='README.md'
         'docs/deployment.md'='docs/deployment.md'
+        'docs/organization.md'='docs/organization.md'
         'docs/updates.md'='docs/updates.md'
         'docs/build.md'='docs/build.md'
         'CHANGELOG.md'='CHANGELOG.md'

@@ -7,9 +7,11 @@ import (
 	"time"
 
 	rcfrp "github.com/RulerCor/RCFRP"
+	"github.com/RulerCor/RCFRP/internal/cluster"
 )
 
 type relayStatus struct {
+	Organization               *cluster.Summary `json:",omitempty"`
 	Version                    string
 	PID                        int
 	Active, Clients, Listeners int
@@ -54,7 +56,7 @@ func (a *activity) snapshot(pid int) relayStatus {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	idle := time.Since(time.Unix(0, a.last.Load())) / time.Second
-	return relayStatus{rcfrp.Version, pid, a.active, a.clients, a.listeners, int64(idle)}
+	return relayStatus{Version: rcfrp.Version, PID: pid, Active: a.active, Clients: a.clients, Listeners: a.listeners, IdleSeconds: int64(idle)}
 }
 func (s relayStatus) idle() bool {
 	return s.Active == 0 && s.IdleSeconds >= 90 && s.Listeners >= 0 && s.Clients >= 0

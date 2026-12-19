@@ -18,6 +18,7 @@ import (
 
 // Bind to the actual endpoint, never to a mutable position in a file list.
 type profile struct {
+	Scope       string `json:",omitempty"`
 	ID          string
 	Name        string
 	Mode        string
@@ -130,6 +131,9 @@ func (r *router) openLibrary(path string, initial []profile) error {
 func (r *router) apply(c change) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.changing {
+		return errors.New("正在向组织确认端口，请稍后重试")
+	}
 	if r.draining {
 		return errors.New("客户端正在更新，请稍后重试")
 	}
@@ -140,6 +144,10 @@ func (r *router) apply(c change) error {
 	items := slices.Clone(b.Current.Items)
 	p := c.Item
 	i := slices.IndexFunc(items, func(x profile) bool { return x.ID == p.ID })
+	scope := r.scopeLocked()
+	if i >= 0 && !visibleIn(items[i], scope) {
+		return errors.New("请登录此隧道所属的组织账号")
+	}
 	reason := ""
 	switch c.Action {
 	case "restore":
@@ -147,11 +155,17 @@ func (r *router) apply(c change) error {
 		if j < 0 {
 			return errors.New("版本不存在")
 		}
-		items = slices.Clone(b.History[j].Items)
+		items = scopedRestore(b.Current.Items, b.History[j].Items, scope)
 		reason = fmt.Sprintf("恢复版本 %d", c.Restore)
 	case "save", "create":
 		if c.Action == "create" && p.ID != "" {
 			return errors.New("请以新建方式启用")
+		}
+		if err := r.deriveScope(&p); err != nil {
+			return err
+		}
+		if i >= 0 && items[i].Scope != p.Scope {
+			return errors.New("修改组织归属请另建隧道")
 		}
 		p.Name = strings.TrimSpace(p.Name)
 		p.Host = strings.TrimSpace(p.Host)
@@ -227,14 +241,23 @@ func (r *router) apply(c change) error {
 		}
 	}
 	for _, x := range items {
-		if x.visitor() {
+		if x.visitor() || !visibleIn(x, scope) {
+			continue
+		}
+		// An unchanged offline grant cannot block unrelated workspace edits.
+		if x.Scope != "" && c.Action != "restore" && x.ID != p.ID {
 			continue
 		}
 		if !x.Enabled && !(c.Action == "save" && x.ID == p.ID) {
 			continue
 		}
 		for _, key := range x.Edges {
-			if !slices.ContainsFunc(r.nodes, func(n *edge) bool { return n.key() == key }) {
+			if c.Action == "start" && x.Scope != "" && !slices.ContainsFunc(r.nodes, func(n *edge) bool { return n.key() == key && x.on(n) }) {
+				return errors.New("组织已收回此端口，请归档后重新分配")
+			}
+			if !slices.ContainsFunc(r.nodes, func(n *edge) bool {
+				return n.key() == key && (x.Scope == "" && n.managed == nil || x.Scope == n.group && n.managed != nil && (n.assignedTo() == "" || n.assignedTo() == x.ID))
+			}) {
 				return errors.New("入口不存在，请重新选择")
 			}
 		}
@@ -247,12 +270,22 @@ func (r *router) apply(c change) error {
 	if e != nil {
 		return e
 	}
+	rollback, e := r.syncManaged(items)
+	if e != nil {
+		return e
+	}
 	if e := r.persist(&next); e != nil {
+		if rollback != nil {
+			rollback()
+		}
 		return fmt.Errorf("保存失败，原配置仍有效：%w", e)
 	}
 	r.routeKeys = keys
 	clear(r.reservations)
 	r.book = &next
+	if rollback != nil {
+		r.installManagedEdges()
+	}
 	r.reconcile()
 	r.reconcileAccess()
 	for _, n := range r.nodes {

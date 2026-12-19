@@ -20,7 +20,7 @@ func TestWindowsTray(t *testing.T) {
 	userCall("DestroyIcon", icon)
 	r := setupLibrary(t)
 	version, items := r.shortcuts()
-	if len(items) != 1 || items[0].Address != "127.0.0.1:28001" {
+	if len(items) != 1 || items[0].Address != "rcfrp.127-0-0-1.sslip.io:28001" {
 		t.Fatal("copy address")
 	}
 	check(t, r.toggleShortcut(version, items[0]))

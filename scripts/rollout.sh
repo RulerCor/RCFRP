@@ -2,8 +2,13 @@
 # SPDX-License-Identifier: Apache-2.0
 # Use administrator-configured SSH aliases and pre-verified host keys.
 set -eu
+prefix=rcfrp-
+if [ "${1:-}" = "--organization" ]; then
+ prefix=rcfrp-org-
+ shift
+fi
 if [ "$#" -lt 3 ]; then
- echo "Usage: sh rollout.sh vMAJOR.MINOR.PATCH CONTROL_PORT node1 node2 ..." >&2
+ echo "Usage: sh rollout.sh [--organization] vMAJOR.MINOR.PATCH CONTROL_PORT node1 node2 ..." >&2
  exit 2
 fi
 tag=$1
@@ -16,7 +21,7 @@ test "$port" -ge 1024 && test "$port" -le 65535 || exit 2
 for host in "$@"; do
  case "$host" in ''|-*|*[!a-zA-Z0-9_.@-]*) echo "Use an SSH alias" >&2; exit 2;; esac
 done
-exe="/opt/rcfrp-$port/rcfrps"
+exe="/opt/$prefix$port/rcfrps"
 for phase in check install; do
  for host in "$@"; do
   echo "$phase $tag on $host"

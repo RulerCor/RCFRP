@@ -22,11 +22,13 @@ import (
 	"time"
 
 	rcfrp "github.com/RulerCor/RCFRP"
+	"github.com/RulerCor/RCFRP/internal/cluster"
 	"github.com/RulerCor/RCFRP/internal/update"
 	"github.com/fatedier/frp/client"
 )
 
 type edge struct {
+	managed   *managedSlot
 	info      observations
 	relay     *relay
 	udp       atomic.Pointer[udpBinding]
@@ -44,6 +46,9 @@ type edge struct {
 	pending   []time.Time
 }
 type router struct {
+	org               *orgSession
+	accountError      string
+	accountBusy       atomic.Bool
 	started           time.Time
 	uiVisible, uiBusy atomic.Bool
 	shell             nativeShell
@@ -58,6 +63,7 @@ type router struct {
 	boot              string
 	ctx               context.Context
 	draining          bool
+	changing          bool
 	lastBusy          time.Time
 
 	generating  atomic.Bool
@@ -126,6 +132,10 @@ func (r *router) status(w http.ResponseWriter, q *http.Request) {
 	w.Header().Set("X-Frame-Options", "DENY")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Security-Policy", "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+	if q.Method == "POST" && q.URL.Path == "/organization" {
+		r.orgAPI(w, q)
+		return
+	}
 	if q.Method == "POST" && (q.URL.Path == "/join" || q.URL.Path == "/generate" || q.URL.Path == "/network") {
 		r.networkAPI(w, q)
 		return
@@ -163,9 +173,11 @@ func (r *router) status(w http.ResponseWriter, q *http.Request) {
 	for _, n := range r.nodes {
 		tcp, phase := n.status("tcp")
 		udp, udpPhase := n.status("udp")
-		data = append(data, map[string]any{"phase": phase, "udpReady": udp, "udpPhase": udpPhase, "udpSessions": n.udpActive.Load(), "udpMbps": n.udpRate, "org": n.org, "group": n.group, "edge": n.host, "port": n.port, "ready": tcp, "sessions": n.active.Load(), "Mbps": n.rate})
+		data = append(data, map[string]any{"player": playerAddress(n), "managed": n.managed != nil, "assigned": n.assignedTo(), "phase": phase, "udpReady": udp, "udpPhase": udpPhase, "udpSessions": n.udpActive.Load(), "udpMbps": n.udpRate, "org": n.org, "group": n.group, "edge": n.host, "port": n.port, "ready": tcp, "sessions": n.active.Load(), "Mbps": n.rate})
 	}
 	b := r.book
+	scope := r.scopeLocked()
+	account := r.accountView()
 	events := slices.Clone(r.events)
 	archives := slices.Clone(r.archives)
 	visits := map[string]accessView{}
@@ -173,13 +185,18 @@ func (r *router) status(w http.ResponseWriter, q *http.Request) {
 		visits[id] = a.status()
 	}
 	identities := map[string]string{}
-	for id, key := range r.routeKeys {
-		identities[id] = key.public
+	if b != nil {
+		for _, p := range b.Current.Items {
+			if key := r.routeKeys[p.ID]; key != nil && visibleIn(p, scope) {
+				identities[p.ID] = key.public
+			}
+		}
 	}
 	r.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
 	result := map[string]any{"product": "RCFRP", "version": rcfrp.Version, "nodes": data, "transfer": r.transfer, "target": r.target}
 	if b != nil {
+		result["account"] = account
 		result["nonce"] = r.nonce
 		result["desktop"] = map[string]bool{"visible": r.uiVisible.Load(), "editing": r.uiBusy.Load()}
 		result["routeCertificates"] = identities
@@ -192,23 +209,25 @@ func (r *router) status(w http.ResponseWriter, q *http.Request) {
 		if r.boot != "" {
 			result["boot"] = r.boot
 		}
-		result["current"] = b.Current
-		result["certificates"] = r.certs.status(b.Current.Items)
+		visible := visibleRevision(b.Current, scope)
+		result["current"] = visible
+		result["certificates"] = r.certs.status(visible.Items)
 		history := make([]revision, 0, len(b.History))
 		for _, v := range b.History {
+			v = visibleRevision(v, scope)
 			if q.URL.Query().Get("full") != "1" {
 				v.Items = nil
 			}
 			history = append(history, v)
 		}
 		result["history"] = history
-		result["ports"] = localStates(b.Current.Items, "tcp", "")
-		result["udpPorts"] = localStates(b.Current.Items, "udp", "")
-		result["ports6"] = localStates(b.Current.Items, "tcp", "::1")
-		result["udpPorts6"] = localStates(b.Current.Items, "udp", "::1")
+		result["ports"] = localStates(visible.Items, "tcp", "")
+		result["udpPorts"] = localStates(visible.Items, "udp", "")
+		result["ports6"] = localStates(visible.Items, "tcp", "::1")
+		result["udpPorts6"] = localStates(visible.Items, "udp", "::1")
 		result["target"] = ""
 		result["transfer"] = false
-		for _, p := range b.Current.Items {
+		for _, p := range visible.Items {
 			if p.Enabled {
 				result["target"] = p.target()
 				result["transfer"] = p.Mode == "auto"
@@ -303,7 +322,7 @@ func (r *router) stream(n *edge, c net.Conn, peer string, port int) {
 	if err != nil {
 		return
 	}
-	if state == 2 && auto && version >= 766 && version <= 774 {
+	if state == 2 && auto && version >= 766 && version <= 775 {
 		r.mu.Lock()
 		if snapshot != r.book {
 			r.mu.Unlock()
@@ -356,20 +375,25 @@ func (c idleReader) Read(p []byte) (int, error) {
 	return c.Conn.Read(p)
 }
 func main() {
-	ctl := flag.String("ctl", "", "local command (status, history, services, change, join, network, share, generate, update)")
+	ctl := flag.String("ctl", "", "local command (status, history, services, change, join, network, share, generate, organization, update)")
 	quit := flag.Bool("quit", false, "request a graceful exit in this workspace")
 	helper := flag.Bool("apply-update", false, "internal upgrade helper")
 	openFile := flag.String("open-file", "", "open an RCFRP connection or access file for review")
 	background := flag.Bool("background", false, "start in the notification area")
 	open := flag.Bool("open", false, "open the native desktop window on Windows")
-	inspect := flag.String("validate-network", "", "validate a private network file offline")
+	inspect := flag.String("validate-network", "", "validate an organization invitation or private network file offline")
 	initHosts := flag.String("init", "", "create private configs for comma-separated IPv4 addresses")
 	version := flag.Bool("version", false, "version")
 	org := flag.String("org", "RCFRP", "organization")
 	control := flag.Int("control", 17443, "relay control port")
 	public := flag.Int("public", 20000, "first public relay port")
 	more := flag.String("ports", "", "additional comma-separated public ports")
+	settings := flag.Bool("minecraft-settings", false, "check server.properties without starting or interrupting tunnels (Windows)")
 	flag.Parse()
+	if *settings {
+		minecraftSettings()
+		return
+	}
 	if *quit {
 		if _, e := localCommand("quit", []byte("{}")); e != nil {
 			log.Print(e)
@@ -396,6 +420,14 @@ func main() {
 		raw, e := readImport(*inspect)
 		if e != nil {
 			log.Fatal(e)
+		}
+		if strings.EqualFold(filepath.Ext(*inspect), ".rcorg") {
+			var org cluster.Network
+			if cluster.Decode(raw, &org) != nil || org.Validate() != nil {
+				log.Fatal("invalid organization")
+			}
+			fmt.Printf("Valid RCFRP organization %s, %d relay(s)\n", org.ID(), len(org.Nodes))
+			return
 		}
 		var b network
 		if json.Unmarshal(raw, &b) != nil || !b.valid() {
@@ -477,6 +509,7 @@ func main() {
 		log.Fatal(err)
 	}
 	r.loadArchives()
+	r.loadAccount()
 	var services []*client.Service
 	for _, f := range files {
 		s, e := r.connect(f)
@@ -506,6 +539,7 @@ func main() {
 	defer r.endSession()
 	srv := &http.Server{Handler: http.HandlerFunc(r.localServer), ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 8 * time.Second, WriteTimeout: 15 * time.Second, MaxHeaderBytes: 16384}
 	go srv.Serve(ln)
+	go r.watchAccount(ctx)
 	stopDesktop := r.desktop(cancel)
 	defer stopDesktop()
 	if *open {

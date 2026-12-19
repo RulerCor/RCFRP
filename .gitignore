@@ -15,6 +15,10 @@
 *.exe
 *.log
 rcfrp-library.json*
+*.bak
+server.properties
+server.properties.*
+*.rcorg.*
 .save-*
 .vscode/
 .idea/
@@ -26,6 +30,11 @@ rcfrp-update*.json
 .rcfrp-inbox/
 .rcfrp-desktop/
 *.rcroute
+*.rcorg
+node.json
+organization.json
+.rcfrp-account/
+traffic/
 *.syso
 *.tar.gz
 node_modules/

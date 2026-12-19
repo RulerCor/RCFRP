@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/RulerCor/RCFRP/internal/cluster"
 	"github.com/RulerCor/RCFRP/internal/update"
 )
 
@@ -30,8 +31,8 @@ type ticket struct {
 
 func readImport(path string) ([]byte, error) {
 	ext := strings.ToLower(filepath.Ext(path))
-	if ext != ".rcfrp" && ext != ".rcroute" {
-		return nil, errors.New("请选择 .rcfrp 或 .rcroute 文件")
+	if ext != ".rcfrp" && ext != ".rcorg" && ext != ".rcroute" {
+		return nil, errors.New("请选择 .rcorg、.rcfrp 或 .rcroute 文件")
 	}
 	raw, err := update.Read(path, 256<<10)
 	if err != nil {
@@ -44,7 +45,12 @@ func readImport(path string) ([]byte, error) {
 	if json.Unmarshal(raw, &head) != nil || !validName(head.Name) {
 		return nil, errors.New("无法识别此文件")
 	}
-	if ext == ".rcfrp" {
+	if ext == ".rcorg" {
+		var n cluster.Network
+		if cluster.Decode(raw, &n) != nil || n.Validate() != nil {
+			return nil, errors.New("组织邀请无效")
+		}
+	} else if ext == ".rcfrp" {
 		var b network
 		if json.Unmarshal(raw, &b) != nil || !b.valid() {
 			return nil, errors.New("接入文件或证书无效")

@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: Apache-2.0
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"os/signal"
+	"strconv"
+	"syscall"
+
+	"github.com/RulerCor/RCFRP/internal/cluster"
+	"github.com/RulerCor/RCFRP/internal/update"
+	"github.com/spf13/cobra"
+)
+
+func init() {
+	org := &cobra.Command{Use: "organization", Short: "Operate a self-hosted GitHub OAuth network"}
+	var q cluster.Setup
+	var output string
+	pack := &cobra.Command{Use: "bundle", Args: cobra.NoArgs, Short: "Create an organization invitation and separate server configurations", RunE: func(cmd *cobra.Command, args []string) error {
+		b, err := cluster.Bundle(q)
+		if err != nil {
+			return err
+		}
+		f, err := os.OpenFile(output, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0600)
+		if err != nil {
+			return err
+		}
+		_, err = f.Write(b)
+		if e := f.Close(); err == nil {
+			err = e
+		}
+		if err != nil {
+			os.Remove(output)
+			return err
+		}
+		fmt.Println("Private deployment archive created. Share only organization.rcorg.")
+		return nil
+	}}
+	f := pack.Flags()
+	f.StringVar(&q.Name, "name", "RCFRP", "network name")
+	f.StringVar(&q.Hosts, "nodes", "", "comma-separated relay IPv4 addresses, primary first")
+	f.IntVar(&q.Control, "control", 18443, "TLS control port")
+	f.StringVar(&q.Pool, "pool", "20000-20099", "available public TCP and UDP port ranges")
+	f.Int64Var(&q.OwnerID, "owner", 0, "numeric GitHub owner ID")
+	f.StringVar(&q.ClientID, "client-id", "", "public GitHub OAuth client ID with device flow enabled")
+	f.StringVar(&output, "output", "organization.zip", "new private ZIP file")
+	load := func() (cluster.Config, error) {
+		var cfg cluster.Config
+		if cfgFile == "" {
+			return cfg, errors.New("specify -c node.json")
+		}
+		var b []byte
+		var err error
+		if cfgFile == "-" {
+			b, err = io.ReadAll(io.LimitReader(os.Stdin, (512<<10)+1))
+			if len(b) > 512<<10 {
+				return cfg, errors.New("configuration too large")
+			}
+		} else {
+			b, err = update.Read(cfgFile, 512<<10)
+		}
+		if err != nil {
+			return cfg, err
+		}
+		if err = cluster.Decode(b, &cfg); err != nil {
+			return cfg, err
+		}
+		return cfg, cfg.Validate()
+	}
+	verify := &cobra.Command{Use: "verify", Args: cobra.NoArgs, Short: "Validate the node identity and service pool offline", RunE: func(cmd *cobra.Command, args []string) error {
+		cfg, e := load()
+		if e == nil {
+			fmt.Printf("OK, organization node %d of %d\n", cfg.Index+1, len(cfg.Network.Nodes))
+		}
+		return e
+	}}
+	serve := &cobra.Command{Use: "serve", Args: cobra.NoArgs, Short: "Serve an organization control or relay node", RunE: func(cmd *cobra.Command, args []string) error {
+		cfg, e := load()
+		if e != nil {
+			return e
+		}
+		n := cfg.Network.Nodes[cfg.Index]
+		ln, e := net.Listen("tcp4", net.JoinHostPort("0.0.0.0", strconv.Itoa(n.Port)))
+		if e != nil {
+			return e
+		}
+		defer ln.Close()
+		s, e := cluster.NewServer(cfg, ".")
+		if e != nil {
+			return e
+		}
+		finish, e := observeOrg(n.Port, s)
+		if e != nil {
+			return e
+		}
+		defer finish()
+		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer cancel()
+		return s.Run(ctx, ln)
+	}}
+	org.AddCommand(pack, verify, serve)
+	rootCmd.AddCommand(org)
+}

@@ -17,7 +17,7 @@ namespace RCFRP
     internal partial class Shell
     {
         static readonly string[] Modes={"tcp","balanced","udp","http","https","webtls","auto","direct"};
-        static readonly string[] ModeNames={"通用 TCP","多人均衡 TCP","通用 UDP","HTTP 网站","HTTPS 透传","自动 HTTPS","Minecraft Java 自动分流","Minecraft Java 直通"};
+        static readonly string[] ModeNames={"通用 TCP","客户端均衡 TCP","通用 UDP","HTTP 网站","HTTPS 透传","自动 HTTPS","Minecraft Java 单地址","Minecraft Java 直通"};
         static string Endpoint(Map n){return n.S("edge")+":"+n.S("port");}
         static bool Visitor(Map p){return p.S("Mode").StartsWith("access-",StringComparison.Ordinal);}
         static bool Web(Map p){return p.S("Mode")=="http"||p.S("Mode")=="https";}
@@ -25,7 +25,7 @@ namespace RCFRP
         static string Protocol(Map p){return UDP(p)?"UDP":"TCP";}
         static string Mode(Map p)
         {
-            if(Visitor(p))return p.S("Mode")=="access-balanced"?"多人均衡访问":"访问 "+Protocol(p);
+            if(Visitor(p))return p.S("Mode")=="access-balanced"?"客户端均衡访问":"访问 "+Protocol(p);
             int i=Array.IndexOf(Modes,p.B("AutoTLS")?"webtls":p.S("Mode"));
             return i<0?"未知协议":ModeNames[i];
         }
@@ -157,13 +157,15 @@ namespace RCFRP
             {
                 if(Nodes.Count==0)
                 {
+                    if(Account.B("Stored"))return Empty("查看组织分配的入口","账号尚未获得可用入口。查看加入申请、其他设备占用或本机登录状态。",
+                        Flow(Btn("账号与用量",()=>Navigate("account"),"Accent","account","welcome.account")));
                     bool archived=Profiles.Any(p=>p.B("Archived"))||data.Rows("archives").Count>0;
                     var start=Empty(archived?"取回网络或导入新文件":"接入你的第一个网络",
-                        "拖入组织发来的 .rcfrp 文件，确认接入后，选择要开放的本机服务。",
-                        Flow(Btn("选择接入文件",Browse,"Accent","import","welcome.join"),
-                        archived?Btn("前往存档",()=>Navigate("archive")):Btn("自建网络",GenerateDialog,"Button",null,"welcome.create")));
+                        "打开组织的 .rcorg 邀请并用 GitHub 登录，或导入已有的 .rcfrp。选择应用后即可启用。",
+                        Flow(Btn("打开组织邀请",Browse,"Accent","import","welcome.join"),
+                        archived?Btn("前往存档",()=>Navigate("archive")):Btn("自建网络",OrganizationSetup,"Button",null,"welcome.create")));
                     var visit=Card(Columns("* a",Right(V(T("访问他人的服务",18,Ink,true),
-                        Below(Help("双击 .rcroute 访问文件，在本机打开分配的地址，无需加入组织。"),7)),13),
+                        Below(Help("普通地址直接填进应用。Minecraft 玩家无需安装客户端。仅专用 .rcroute 需要导入。"),7)),13),
                         Btn("导入访问文件",Browse,"Button","folder","welcome.visit")),22);
                     return V(start,Below(visit,16));
                 }
@@ -288,10 +290,10 @@ namespace RCFRP
             }
             catch(Exception){throw new Notice("剪贴板暂不可用，请稍后重试。");}
         }
-        Button CopyButton(string value,string label="复制")
+        Button CopyButton(string value,string label="复制",string style="Button")
         {
             Button b=null;
-            b=Btn(label,()=>CopyText(value,b),"Button",null,"copy."+value);
+            b=Btn(label,()=>CopyText(value,b),style,null,"copy."+value);
             b.Padding=new Thickness(10,4,10,4);
             b.MinHeight=32;
             b.ToolTip="复制  "+value;
@@ -300,7 +302,7 @@ namespace RCFRP
         FrameworkElement Details(Map p)
         {
             var detail=new StackPanel();
-            bool enabled=p.B("Enabled"),visitor=Visitor(p),shared=p.S("Mode")=="balanced";
+            bool enabled=p.B("Enabled"),visitor=Visitor(p),shared=p.S("Mode")=="balanced",game=p.S("Mode")=="auto";
             var header=T(p.S("Name"),20,Ink,true,true);
             detail.Children.Add(Columns("* a",Right(header,6),Btn("编辑",()=>Edit(p),"Button",null,"edit")));
             detail.Children.Add(Below(Help(Mode(p)+"   /   "+(visitor?"本机访问":"转发到")+" "+Target(p)),9));
@@ -325,11 +327,26 @@ namespace RCFRP
             else
             {
                 bool available=Active(p).Count>0;
-                detail.Children.Add(T(shared?"多人均衡入口":"访问地址",16,Ink,true));
+                detail.Children.Add(T(game?"发给玩家的服务器地址":shared?"客户端均衡入口":"访问地址",16,Ink,true));
                 if(!enabled)detail.Children.Add(Below(Help("隧道已暂停，打开右侧开关即可启用。"),8));
                 else if(!HasIdentity(p))detail.Children.Add(Below(Note("本机发布证书不可用，请从备份恢复证书目录。",true)));
                 else if(!available)detail.Children.Add(Below(Note("正在申请入口。若持续失败，请检查中继是否启动、端口授权或其他客户端占用。",true)));
-                if(shared)detail.Children.Add(Below(Help("请把访问文件发给使用者。对方用 RCFRP 打开，再把应用连到本机地址。"),9));
+                if(game)
+                {
+                    if(enabled&&available)
+                    {
+                        var first=Active(p).First();
+                        string address=first.S("player");
+                        detail.Children.Add(Below(Box(V(T(address,17,Ink,true,true),
+                            Below(CopyButton(address,"复制玩家地址","Accent"),10)),Paper,14),10));
+                        if(entries.Length>0&&Endpoint(first)!=entries[0])
+                            detail.Children.Add(Below(Note("首入口离线。这里显示的是备用地址，之前发出的地址暂时无法自动切换。",true),9));
+                    }
+                    detail.Children.Add(Below(Help("多人游戏中添加这一个地址即可。玩家无需安装 RCFRP。域名依赖 sslip.io。"),9));
+                    detail.Children.Add(Below(Help(Active(p).Count>1?"登录时自动分配入口。请确认 accepts-transfers=true 并在修改后重启游戏服。":"当前无法分流。至少需要两个已注册的入口。",Active(p).Count>1?Text:Orange),8));
+                    detail.Children.Add(Below(Btn("检查服务器设置",MinecraftSettings,"Button",null,"mc.properties"),9));
+                }
+                else if(shared)detail.Children.Add(Below(Help("请把访问文件发给使用者。对方用 RCFRP 打开，再把应用连到本机地址。"),9));
                 else if(Web(p))detail.Children.Add(Below(Help("域名需解析到对应的中继地址。"),8));
                 if(p.B("AutoTLS"))detail.Children.Add(Below(Help(data.Obj("certificates").S(p.S("Domain"),"等待首次 HTTPS 访问以申请证书。")),6));
                 if(enabled&&Web(p)&&available)
@@ -370,7 +387,7 @@ namespace RCFRP
                 draw();
                 live.Add(draw);
                 string label=visitor||Web(p)||shared||n==null?key:Public(n,p);
-                var copy=ready&&!shared&&!visitor&&!Web(p)?CopyButton(label,"复制地址"):null;
+                var copy=ready&&!shared&&!visitor&&!game&&!Web(p)?CopyButton(label,"复制地址"):null;
                 FrameworkElement buttons=copy;
                 if(copy!=null)
                 {

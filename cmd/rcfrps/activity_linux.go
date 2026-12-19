@@ -10,14 +10,21 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/RulerCor/RCFRP/internal/cluster"
 	"github.com/fatedier/frp/server/metrics"
 )
 
 func observe(port int) (func(), error) {
+	return watch(fmt.Sprintf("/run/rcfrp-%d", port), nil)
+}
+func observeOrg(port int, activity *cluster.Server) (func(), error) {
+	return watch(fmt.Sprintf("/run/rcfrp-org-%d", port), activity)
+}
+func watch(dir string, read *cluster.Server) (func(), error) {
 	if os.Getenv("RCFRP_MANAGED") != "1" {
 		return func() {}, nil
 	}
-	dir := fmt.Sprintf("/run/rcfrp-%d", port)
+
 	if os.Getenv("RUNTIME_DIRECTORY") != dir {
 		return nil, errors.New("invalid service runtime directory")
 	}
@@ -35,12 +42,14 @@ func observe(port int) (func(), error) {
 	}
 	a := &activity{}
 	a.touch()
-	sink, ok := metrics.Server.(interface{ Add(metrics.ServerMetrics) })
-	if !ok {
-		ln.Close()
-		return nil, errors.New("relay activity metrics unavailable")
+	if read == nil {
+		sink, ok := metrics.Server.(interface{ Add(metrics.ServerMetrics) })
+		if !ok {
+			ln.Close()
+			return nil, errors.New("relay activity metrics unavailable")
+		}
+		sink.Add(a)
 	}
-	sink.Add(a)
 	go func() {
 		for {
 			c, err := ln.Accept()
@@ -48,7 +57,14 @@ func observe(port int) (func(), error) {
 				return
 			}
 			c.SetWriteDeadline(time.Now().Add(2 * time.Second))
-			_ = json.NewEncoder(c).Encode(a.snapshot(os.Getpid()))
+			state := a.snapshot(os.Getpid())
+			if read != nil {
+				state.Active, state.Listeners, state.IdleSeconds = read.Activity()
+				v := read.Summary()
+				state.Organization = &v
+				state.Clients = state.Listeners
+			}
+			_ = json.NewEncoder(c).Encode(state)
 			c.Close()
 		}
 	}()

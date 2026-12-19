@@ -51,17 +51,24 @@ namespace RCFRP
         }
         string[] Recommended(Map p,string chosen="",bool includeUsed=false)
         {
-            var list=Nodes.Where(n=>(!p.B("AutoTLS")||n.N("port")==443)&&(includeUsed||PortOwner(n,p)==null)).ToList();
+            var list=Nodes.Where(n=>(!n.B("managed")||n.S("assigned")==""||n.S("assigned")==p.S("ID"))&&(!p.B("AutoTLS")||n.N("port")==443)&&(includeUsed||PortOwner(n,p)==null)).ToList();
+            if(chosen==""&&p.S("ID")==""&&Account.B("Stored")&&Me.B("Approved"))list=list.Where(n=>n.B("managed")).ToList();
             int port=Web(p)?(p.S("Mode")=="https"?443:80):p.N("Port");
             var first=chosen!=""?list.FirstOrDefault(n=>Endpoint(n)==chosen):list.FirstOrDefault(n=>n.N("port")==port)??list.FirstOrDefault();
             if(first==null)return new string[0];
-            if(Web(p)||chosen!=""&&p.S("Mode")!="balanced")return new[]{Endpoint(first)};
+            if(Web(p)||chosen!=""&&p.S("Mode")!="balanced"&&p.S("Mode")!="auto")return new[]{Endpoint(first)};
             return list.Where(n=>n.S("group")==first.S("group")&&n.N("port")==first.N("port")).Take(64).Select(Endpoint).ToArray();
         }
         Map Draft(Map s)
         {
-            string mode=balanced&&s.S("Protocol")=="tcp"?"balanced":s.S("Protocol");
-            var p=new Map{{"Name",TitleOf(s)},{"Port",s.N("Port")},{"Mode",mode},{"Host",s.S("Host")}};
+            string mode=s.S("Protocol");
+            if(mode=="tcp")
+            {
+                bool game=routeMode==1||routeMode==0&&s.N("Port")==25565&&new[]{"java","javaw"}.Contains(ProcessName(s).ToLowerInvariant());
+                if(game)mode="auto";
+                else if(routeMode==2)mode="balanced";
+            }
+            var p=new Map{{"Name",mode=="auto"?"Minecraft Java · "+s.N("Port"):TitleOf(s)},{"Port",s.N("Port")},{"Mode",mode},{"Host",s.S("Host")}};
             p["Edges"]=Recommended(p,choice);
             return p;
         }
@@ -79,8 +86,8 @@ namespace RCFRP
 
         FrameworkElement Services(StackPanel buttons)
         {
-            if(Nodes.Count==0)return Empty("先接入组织网络","选择管理员发来的 .rcfrp 文件。加入后，客户端会读取本机监听列表，由你决定开放哪个服务。",
-                Flow(Btn("选择接入文件",Browse,"Accent","import"),Btn("自建网络",GenerateDialog)));
+            if(Nodes.Count==0)return Empty("先接入组织网络","打开组织发来的 .rcorg 或 .rcfrp 文件。确认后，客户端会读取本机监听列表，由你决定开放哪个服务。",
+                Flow(Btn("选择接入文件",Browse,"Accent","import"),Btn("自建网络",OrganizationSetup)));
             buttons.Children.Add(Right(Btn("手动填写",NewProfile,"Button","add","manual")));
             buttons.Children.Add(RunBtn("刷新服务",Discover,"Accent","refresh","rescan"));
             var list=new StackPanel();
@@ -91,17 +98,19 @@ namespace RCFRP
             int idx=endpoints.FindIndex(n=>Endpoint(n)==choice);
             if(idx<0)choice="";
             var edge=Select("endpoint",new[]{"自动选择同组入口"}.Concat(endpoints.Select(n=>Endpoint(n)+"  "+n.S("org"))),idx+1);
-            var team=Check("balanced","多人均衡 TCP",balanced);
-            team.ToolTip="需要同一组织的两个可用入口。访客使用 RCFRP 打开访问文件。";
+            var team=Select("publish.mode",new[]{"自动识别应用","Minecraft Java 单地址","客户端均衡 TCP","普通直连"},routeMode);
+            team.MinWidth=202;
+            team.ToolTip="Java 服务器默认端口会自动识别。其他服务可以明确选择发布方式。";
             var note=Help("");
             Action fill=null;
             fill=delegate
             {
                 list.Children.Clear();
-                note.Text=balanced?"TCP 将由发布端分配新连接。访客需要 RCFRP 和访问文件，UDP 仍使用普通入口。":
-                    "一键启用会向公网开放所选服务。需要限制来源或配置域名时，请先点配置。";
+                note.Text=routeMode==1?"只发一个地址，玩家无需安装 RCFRP。请先在服务器允许转移。":
+                    routeMode==2?"专用 TCP 选路需要访客安装 RCFRP。Minecraft 请选择单地址。":
+                    "启用后将对外开放。默认识别 Java 的 25565 端口。限制来源请先点配置。";
                 if(services==null){list.Children.Add(Card(Help("正在读取本机监听表…")));return;}
-                var matches=services.Where(s=>(protocolFilter==""||s.S("Protocol")==protocolFilter)&&
+                var matches=services.Where(s=>(protocolFilter==""||s.S("Protocol")==protocolFilter)&&(routeMode!=1&&routeMode!=2||s.S("Protocol")=="tcp")&&
                     Contains(TitleOf(s)+" "+s.S("Process")+" "+Target(s)+" "+s.S("Protocol"),serviceFilter)).ToList();
                 count.Text="找到 "+matches.Count+" 个服务";
                 foreach(var s in matches.Take(serviceLimit))list.Children.Add(Gap(ServiceRow(s),0,0,0,9));
@@ -109,16 +118,24 @@ namespace RCFRP
                 int port;
                 if(matches.Count==0&&Int32.TryParse(serviceFilter,out port)&&port>=1&&port<=65535&&port!=17890)
                 {
-                    var entry=new Map{{"Protocol",protocolFilter==""?"tcp":protocolFilter},{"Port",port}};
+                    var entry=new Map{{"Protocol",routeMode==1||protocolFilter==""?"tcp":protocolFilter},{"Port",port}};
                     list.Children.Add(Card(V(T("端口 "+port+" 尚未监听",19,Ink,true),
                         Below(Help("可以预先填好配置，保留为暂停。等应用启动后再打开开关。")),
                         Below(Btn("预填端口 "+port,()=>Editor(Draft(entry),null,false,true),"Accent","add","prefill")))));
                 }
                 else if(matches.Count==0)list.Children.Add(Card(Help("没有找到匹配的服务。启动应用后点刷新，也可以直接搜索端口号。")));
             };
-            proto.SelectionChanged+=delegate{protocolFilter=filters[proto.SelectedIndex];serviceLimit=32;fill();};
+            proto.SelectionChanged+=delegate{
+                protocolFilter=filters[proto.SelectedIndex];
+                if(protocolFilter=="udp"&&(routeMode==1||routeMode==2))team.SelectedIndex=0;
+                serviceLimit=32;fill();
+            };
             edge.SelectionChanged+=delegate{choice=edge.SelectedIndex<=0?"":Endpoint(endpoints[edge.SelectedIndex-1]);fill();};
-            team.Click+=delegate{balanced=team.IsChecked==true;fill();};
+            team.SelectionChanged+=delegate{
+                routeMode=team.SelectedIndex;
+                if((routeMode==1||routeMode==2)&&protocolFilter=="udp")proto.SelectedIndex=1;
+                serviceLimit=32;fill();
+            };
             var input=Search("搜索进程或端口",serviceFilter,v=>{serviceFilter=v;serviceLimit=32;fill();});
             var searchLine=Columns("12* 136 11*",Right(WithHint(input,"搜索进程或端口")),Right(proto),edge);
             fill();
@@ -153,8 +170,9 @@ namespace RCFRP
             else
             {
                 string[] keys=p.Values("Edges");
-                detail=(p.S("Mode")=="balanced"?"均衡   ":"公网   ")+keys[0]+(keys.Length>1?"  等 "+keys.Length+" 个入口":"");
-                go=RunBtn("一键启用",async ()=>{await SaveChange("create",p,s);},"Accent","bolt","fast."+Identity(s));
+                detail=p.S("Mode")=="auto"?"Java 单地址    /    "+keys.Length+" 个入口，玩家免安装":
+                    (p.S("Mode")=="balanced"?"客户端均衡   ":"公网   ")+keys[0]+(keys.Length>1?"  等 "+keys.Length+" 个入口":"");
+                go=RunBtn(p.S("Mode")=="auto"?"启用单地址":"一键启用",async ()=>{await SaveChange("create",p,s);},"Accent","bolt","fast."+Identity(s));
             }
             var hint=Help(detail,protect?Orange:Text);
             hint.ToolTip=detail;

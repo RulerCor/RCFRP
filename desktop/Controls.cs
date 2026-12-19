@@ -182,6 +182,8 @@ namespace RCFRP
         }
 
         static readonly Dictionary<string,string> Icons=new Dictionary<string,string>{
+            {"account","M8,7 A4,4 0 1 1 16,7 A4,4 0 1 1 8,7 M3,21 C3,12 21,12 21,21 Z"},
+            {"admin","M12,2 L21,6 V12 C21,17 17,20 12,22 C7,20 3,17 3,12 V6 Z M8,12 L11,15 L17,9"},
             {"tunnels","M2,6 L2,3 10,3 10,9 2,9 Z M14,15 L22,15 22,21 14,21 Z M13,6 H18 V12 M11,18 H6 V12"},
             {"apps","M3,3 H10 V10 H3 Z M14,3 H21 V10 H14 Z M3,14 H10 V21 H3 Z M14,14 H21 V21 H14 Z"},
             {"network","M9,2 H15 V8 H9 Z M2,16 H8 V22 H2 Z M16,16 H22 V22 H16 Z M12,8 V12 M5,16 V12 H19 V16"},

@@ -171,6 +171,7 @@ func validate(items []profile) error {
 			if p.Mode == "udp" {
 				key = "udp/" + k
 			}
+			key = p.Scope + "|" + key
 			v, ok := used[key]
 			if !ok {
 				used[key] = binding{p, map[string]string{p.Domain: p.Name}}
@@ -203,7 +204,7 @@ func (r *router) lookup(n *edge, datagram bool) (profile, bool) {
 	}
 	key := n.key()
 	for _, p := range r.book.Current.Items {
-		if !p.visitor() && p.Enabled && (p.Mode == "udp") == datagram && slices.Contains(p.Edges, key) {
+		if !p.visitor() && p.on(n) && p.Enabled && (p.Mode == "udp") == datagram && slices.Contains(p.Edges, key) {
 			if p.Mode == "balanced" && r.routeKeys[p.ID] == nil {
 				return profile{}, false
 			}
@@ -217,7 +218,7 @@ func (r *router) website(n *edge, mode, domain, peer string, challenge bool) (pr
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, p := range r.book.Current.Items {
-		if p.Enabled && p.Mode == mode && p.Domain == domain && slices.Contains(p.Edges, n.key()) {
+		if p.Enabled && p.on(n) && p.Mode == mode && p.Domain == domain && slices.Contains(p.Edges, n.key()) {
 			if !p.permits(peer) && !(challenge && p.AutoTLS) {
 				n.info.rejected.Add(1)
 				return profile{}, false

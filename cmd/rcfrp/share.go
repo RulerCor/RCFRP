@@ -45,7 +45,7 @@ func (r *router) share(id string, version int) (accessFile, error) {
 		return accessFile{}, errors.New("配置已变化，请刷新后重试")
 	}
 	for _, p := range r.book.Current.Items {
-		if p.ID != id || !p.Enabled || p.Archived || (p.Mode != "tcp" && p.Mode != "udp" && p.Mode != "balanced") {
+		if !visibleIn(p, r.scopeLocked()) || p.ID != id || !p.Enabled || p.Archived || (p.Mode != "tcp" && p.Mode != "udp" && p.Mode != "balanced") {
 			continue
 		}
 		f := accessFile{Schema: 1, Product: "RCFRP", Protocol: p.Mode, Name: p.Name, Endpoints: slices.Clone(p.Edges)}

@@ -63,7 +63,7 @@ func TestMalformed(t *testing.T) {
 }
 func hello(state byte) []byte { return []byte{0, 255, 5, 1, 'x', 99, 221, state} }
 func TestTransfer(t *testing.T) {
-	for _, v := range []int{766, 767, 768, 774} {
+	for _, v := range []int{766, 767, 768, 769, 770, 771, 772, 773, 774, 775} {
 		var rw bytes.Buffer
 		send(&rw, append([]byte{0, 1, 'x'}, make([]byte, 16)...))
 		send(&rw, []byte{3})

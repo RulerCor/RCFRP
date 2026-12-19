@@ -24,6 +24,18 @@ go vet -tags noweb ./...
 - Point `SMART_TEST_FRPS` at an absolute relay path to exercise loopback integration. Race detection requires CGO and a supported C toolchain. Set `RCFRP_TEST_VOLUME=1` for a larger independent visitor test. Local throughput does not predict WAN capacity.
 - Free local port 17890 before setting `RCFRP_TEST_UPDATE=1` for the disposable signed update and rollback test. Set `RCFRP_TEST_TRAY=1` in an interactive Windows session to test tray registration and removal.
 
+### 组织和 Java 协议验证 / Organization and Java wire tests
+
+默认测试会在回环上启动两个独立的组织节点。GitHub 登录使用本地替身，验证权限、配额、注销、跨设备和流量计量。`TestOrganizationJavaOneAddress` 同时发起 30 个模拟 Java 登录并校验双向数据。`RCFRP_TEST_OAUTH_CLIENT_ID` 可选填专用应用的公开 Client ID，仅用于测试设备码申请及等待授权。不会执行真人授权。
+
+The default integration tests start two isolated organization nodes, use a fixture for GitHub and verify authorization, usage and revocation. An optional independent protocol check uses PrismarineJS on Node 24. It tests login, native transfer and keepalive for versions 766–775. This is a protocol check with synthetic traffic. Actual game capacity and mod compatibility require application-level tests. For an optional pending device grant, supply a public `RCFRP_TEST_OAUTH_CLIENT_ID`.
+
+```sh
+npm install --prefix .local/java-compat --ignore-scripts minecraft-protocol@1.68.0 minecraft-data@3.120.0
+NODE_PATH="$PWD/.local/java-compat/node_modules" RCFRP_TEST_JAVA=1 \
+  go test -tags noweb -v -count=1 -run '^TestOrganizationJavaInterop$' ./cmd/rcfrp
+```
+
 ### Windows 桌面 / Windows desktop
 
 纯 Go 命令只构建核心。桌面构建需要 Windows x64、PowerShell 7.4+、.NET Framework 4.8 自带的 64 位 C# 编译器与 WPF，以及 GNU windres。运行下列命令可验证桌面操作并生成单文件客户端。构建脚本使用 `noweb,desktop` 编译标签将原生界面嵌入程序。可选图解生成需要 Python、ReportLab、pypdf、Pillow 和本机字体。

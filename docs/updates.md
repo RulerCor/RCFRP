@@ -4,13 +4,13 @@
 
 v0.3.0 首次提供自动更新。旧版需手动安装一次。备份工作目录，选择没有活动会话的时间，从托盘退出客户端。在原安装目录升级。便携版保留原有数据目录，只换同平台的程序文件。不要同时启动两份相同的接入配置。
 
-升级至 0.4.0 后，Windows 使用 .NET Framework 4.8 原生窗口。0.3.x 可原地自动升级并保留已有隧道，关闭旧网页后从托盘打开。首次启动会在工作目录的 `.rcfrp-desktop/` 写入并核对桌面组件。自动更新只替换主程序，补装快捷方式和文件关联请运行新版安装器。
+从 0.4.0 起，Windows 使用 .NET Framework 4.8 原生窗口。0.3.x 可原地自动升级并保留已有隧道，关闭旧网页后从托盘打开。首次启动会在工作目录的 `.rcfrp-desktop/` 写入并核对桌面组件。自动更新只替换主程序，补装快捷方式和文件关联请运行新版安装器。
 
 打开「设置与更新 → 修改设置」，按需要选择策略和通道。启动约 10 秒后检查一次，此后每 6 小时检查。检查时只获取公开的版本文件，更新不上传接入配置。下载失败可重新检查。安装会短暂重启程序，网络恢复时间取决于中继和连接状况。
 
 Automatic updates begin with v0.3.0. Install this version manually on older systems. Back up the working directory, wait for an idle window, exit the client and install in place. For portable installs replace the executable and retain the working directory. Run only one instance of a given grant.
 
-Windows 0.4.0 uses a native .NET Framework 4.8 window. Automatic upgrades from 0.3.x preserve profiles. Close any old browser tab and open the window from the tray. The program extracts and checks its desktop component under `.rcfrp-desktop/`. Automatic updates replace the main executable. Run Setup to add shortcuts or file associations.
+From 0.4.0 onward Windows uses a native .NET Framework 4.8 window. Automatic upgrades from 0.3.x preserve profiles. Close any old browser tab and open the window from the tray. The program extracts and checks its desktop component under `.rcfrp-desktop/`. Automatic updates replace the main executable. Run Setup to add shortcuts or file associations.
 
 Open Settings and updates and choose an install policy and channel. The first scheduled check runs about 10 seconds after startup, then every six hours. No local network files are sent to the update service. Retry failed downloads with a manual check. Installation restarts the program briefly. Reconnection time depends on relay availability.
 
@@ -51,7 +51,25 @@ go run ./cmd/verify --mirror-from packages next/stable
 2. Serve the seven files under `next/stable/` on a trusted HTTPS site. Switch the whole directory together. Preserve the previous tree and the exact manifest bytes.
 3. For the example above set the mirror root to `https://updates.example.org/rcfrp` and use the stable channel. Check the signed version on a test installation before rollout. The tool only prepares the stable channel.
 
-## 中继 / Managed Linux relays
+## GitHub 组织中继 / GitHub organization relays
+
+组织模式的服务和策略分别位于 `rcfrp-org-<port>.service` 及 `/opt/rcfrp-org-<port>/update.json`。安装时默认采用稳定版自动更新。可设置 `RCFRP_UPDATE_MODE=notify` 或 `fixed`。自动检查在启动 15 分钟后开始，每 6 小时触发，另有最长 45 分钟的随机延迟。中继通过本机活动套接字检查 90 秒空闲期，主节点也会参考从节点上报的会话和待处理登录。候选程序会先核对 `node.json`，重启后检查版本、进程和监听恢复，异常时尝试恢复原程序。更新前保护组织数据，主节点中断可能影响全部中继。手动维护时逐台升级从节点，确认恢复后再处理主节点。
+
+GitHub-backed instances use `rcfrp-org-<port>.service` and `/opt/rcfrp-org-<port>/update.json`. The default is automatic stable releases. Set `RCFRP_UPDATE_MODE=notify` or `fixed` at installation if needed. Checks start after 15 minutes, repeat every six hours and add up to 45 minutes of jitter. A local socket reports the 90-second idle condition. The coordinator also accounts for pending logins and reported remote sessions. The updater verifies the node config, checks process, version and listener recovery and attempts rollback on failure. Back up state before upgrades. For a planned rollout, verify followers one at a time before updating the primary.
+
+```sh
+cd /opt/rcfrp-org-18443
+./rcfrps update --status
+./rcfrps update
+systemctl list-timers rcfrp-org-18443-update.timer
+journalctl -u rcfrp-org-18443-update.service -n 40
+```
+
+在已配置 SSH 别名和可信主机密钥的管理机上，可按从节点在前、主节点在后的顺序执行 `sh scripts/rollout.sh --organization v0.5.0 18443 follower primary`。替换版本、端口和主机别名。脚本先检查所有节点，再依次安装，遇错即停。
+
+Use `--organization` for a managed rollout with trusted SSH host aliases. Specify followers first and the primary last. The script checks all nodes before installing and stops at the first error.
+
+## 独立网络中继 / Standalone Linux relays
 
 安装时使用 `sh install.sh`，或明确设置 `RCFRP_UPDATES=auto sh install.sh`。安装器在 `/opt/rcfrp-<控制端口>/update.json` 写入策略。以 root 管理该文件。默认定时器在开机 10 分钟后开始，其后每 6 小时触发，另有最多 30 分钟随机延迟。将策略从固定改为其他策略后需启用定时器。
 
@@ -82,7 +100,8 @@ systemctl enable --now rcfrp-17443-update.timer
 For managed installations, use preconfigured SSH aliases with verified host keys and narrowly scoped noninteractive sudo. The script in the Linux package first checks the requested signed tag on every node and then applies it sequentially. A busy node, version mismatch or failure stops the rollout. Earlier successful nodes keep their versions.
 
 ```sh
-sh scripts/rollout.sh v0.4.0 17443 node-a node-b
+sh scripts/rollout.sh v0.5.0 17443 node-a node-b
+sh scripts/rollout.sh --organization v0.5.0 18443 relay-b hub-a
 ```
 
 ## 校验与恢复 / Validation and recovery

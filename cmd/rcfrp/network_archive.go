@@ -73,7 +73,7 @@ func (r *router) loadArchives() {
 func (r *router) networkChange(c networkAction) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.draining || r.book == nil || c.Version != r.book.Current.Version {
+	if r.changing || r.draining || r.book == nil || c.Version != r.book.Current.Version {
 		return errors.New("配置已变化或正在更新，请重新打开组织网络")
 	}
 	if !managedGroup(c.Group) {

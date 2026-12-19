@@ -42,8 +42,9 @@ func init() {
 }
 
 type systemRelay struct {
-	unit, dir string
-	port      int
+	organization bool
+	unit, dir    string
+	port         int
 }
 
 func installed() (systemRelay, error) {
@@ -54,11 +55,18 @@ func installed() (systemRelay, error) {
 	}
 	r.dir = filepath.Dir(exe)
 	r.unit = filepath.Base(r.dir)
-	r.port, e = strconv.Atoi(strings.TrimPrefix(r.unit, "rcfrp-"))
-	if e != nil || r.port < 1024 || r.port > 65535 || exe != fmt.Sprintf("/opt/rcfrp-%d/rcfrps", r.port) {
+	prefix := "rcfrp-"
+	config := "frps.toml"
+	if strings.HasPrefix(r.unit, "rcfrp-org-") {
+		prefix = "rcfrp-org-"
+		config = "node.json"
+		r.organization = true
+	}
+	r.port, e = strconv.Atoi(strings.TrimPrefix(r.unit, prefix))
+	if e != nil || r.port < 1024 || r.port > 65535 || exe != fmt.Sprintf("/opt/%s%d/rcfrps", prefix, r.port) {
 		return r, errors.New("run the installed /opt/rcfrp-PORT/rcfrps executable")
 	}
-	for _, path := range []string{"/opt", r.dir, exe, filepath.Join(r.dir, "frps.toml"), filepath.Join(r.dir, "update.json"), "/etc/systemd/system/" + r.unit + ".service"} {
+	for _, path := range []string{"/opt", r.dir, exe, filepath.Join(r.dir, config), filepath.Join(r.dir, "update.json"), "/etc/systemd/system/" + r.unit + ".service"} {
 		st, e := os.Lstat(path)
 		if e != nil {
 			return r, e
@@ -103,7 +111,11 @@ func (r systemRelay) verify(candidate, version string) error {
 	if e != nil || v != version {
 		return errors.New("candidate version mismatch")
 	}
-	_, e = runCommand(15*time.Second, r.dir, candidate, "verify", "-c", "frps.toml")
+	if r.organization {
+		_, e = runCommand(15*time.Second, r.dir, candidate, "organization", "verify", "-c", "node.json")
+	} else {
+		_, e = runCommand(15*time.Second, r.dir, candidate, "verify", "-c", "frps.toml")
+	}
 	return e
 }
 func (r systemRelay) restart(before relayStatus, version string) error {

@@ -20,6 +20,7 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/RulerCor/RCFRP/internal/cluster"
 	"github.com/RulerCor/RCFRP/internal/update"
 )
 
@@ -51,6 +52,22 @@ func desktopPath() (string, error) {
 		}
 	}
 	return path, nil
+}
+
+func minecraftSettings() {
+	exe, err := os.Executable()
+	if err != nil || os.Chdir(filepath.Dir(exe)) != nil {
+		showError("无法定位 RCFRP 安装目录")
+		return
+	}
+	path, err := desktopPath()
+	if err != nil {
+		showError(err.Error())
+		return
+	}
+	if exec.Command(path, "-minecraft").Run() != nil {
+		showError("无法打开服主工具，请检查 .NET Framework 4.8")
+	}
 }
 
 type nativeShell struct {
@@ -94,6 +111,11 @@ type grantPreview struct {
 // The window only needs relay names and port numbers. Keep credentials inside
 // the core and commit the exact bytes reviewed, even if the file is replaced.
 func (r *router) previewFile(reply shellReply, b []byte) shellReply {
+	var invitation cluster.Network
+	if cluster.Decode(b, &invitation) == nil && invitation.Validate() == nil {
+		reply.Data = map[string]any{"Organization": invitation, "Site": invitation.ID()}
+		return reply
+	}
 	var grant network
 	if json.Unmarshal(b, &grant) == nil && grant.valid() {
 		token := rand.Text()
@@ -145,7 +167,7 @@ func (r *router) answer(in shellRequest) shellReply {
 		}
 		raw, e := readImport(body.Path)
 		if e != nil {
-			reply.Error = "无法识别文件，请使用有效的 .rcfrp 或 .rcroute 文件"
+			reply.Error = "无法识别文件，请使用有效的 .rcorg、.rcfrp 或 .rcroute 文件"
 			return reply
 		}
 		return r.previewFile(reply, raw)
@@ -188,7 +210,7 @@ func (r *router) answer(in shellRequest) shellReply {
 		return reply
 	case in.Action == "open-file":
 		return r.previewFile(reply, response.Bytes())
-	case in.Action == "generate":
+	case in.Action == "generate" || response.header.Get("Content-Type") == "application/zip":
 		reply.Data = response.Bytes()
 	case json.Valid(response.Bytes()):
 		reply.Data = json.RawMessage(response.Bytes())

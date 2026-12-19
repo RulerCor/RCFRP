@@ -1,46 +1,60 @@
 # RCFRP
 
-RCFRP 是面向组织和个人的自建多节点内网穿透工具。管理员在自己的 Linux 服务器上部署中继，使用者在 Windows 桌面选择本机应用，一键启用隧道。可以直接分享公网地址，也可以让多个访客的新连接按负载分配到不同入口。
+在自己的 Linux 中继上搭建分布式内网穿透网络。发布者在 Windows 原生桌面端用 GitHub 登录，选择本机应用，一键启用。普通访客直接使用应用地址。Minecraft Java 玩家只需要在游戏里填一个服务器地址。
 
-RCFRP connects local and LAN services to Linux relays you operate. Pick a running application in the native Windows client and publish it in one click. Share a direct address or let the publishing host distribute new TCP connections across relays.
+Run a distributed relay network on your own Linux machines. Publishers sign in with GitHub in the native Windows client and enable local services in one click. Visitors can use their own applications. Minecraft Java players share one server address.
 
-[下载 / Releases](https://github.com/RulerCor/RCFRP/releases/latest) · [部署 / Deployment](docs/deployment.md) · [更新 / Updates](docs/updates.md) · [版本 / Versions](CHANGELOG.md) · [构建与归档 / Build and archive](docs/build.md)
+[下载 / Releases](https://github.com/RulerCor/RCFRP/releases/latest) · [组织部署 / Organizations](docs/organization.md) · [协议 / Protocols](docs/deployment.md) · [更新 / Updates](docs/updates.md) · [版号 / Versions](CHANGELOG.md) · [开发与归档 / Build and archive](docs/build.md)
 
-## Windows 快速开始 / Windows quick start
+## 开始使用 / Start here
 
-1. 安装 Windows x64 版，需要 .NET Framework 4.8。将可信管理员提供的 `client.rcfrp` 放在安装器旁即可在安装后预览。也可以双击接入文件或拖入桌面窗口。自建组织请先阅读[部署指南](docs/deployment.md)。
-2. 核对中继后加入。打开「本机服务」，搜索应用名或端口，检查入口和允许来源，点击「一键启用」。新建快捷隧道默认允许所有来源。敏感服务请先用「配置」限制来源，确认应用有身份验证和加密。
-3. 应用还没开时，输入完整端口并「预填端口」，先保存为暂停。以后点隧道开关或托盘菜单即可恢复。关闭窗口后程序留在托盘中。
-4. 选择下表中的分享方式。入口注册成功后，仍需从外部网络验证应用。组织接入文件含长期凭据，请勿发给访客。
+1. **管理员**　在「账号与用量 → 搭建组织」创建独立部署包。按[组织部署指南](docs/organization.md)安装各节点。只向发布者分发 `organization.rcorg`。
+2. **发布者**　将邀请与 Windows x64 安装器放在同一目录，或直接把邀请拖进客户端。核对组织，在 GitHub 官方设备授权页确认。获批后从「本机服务」搜索进程或端口。Windows 需要 .NET Framework 4.8。
+3. **一键启用**　确认可以公开后再启用。快捷隧道默认接受所有来源，敏感服务请先点「配置」，限制来源并启用应用自身的认证与加密。应用未启动时也能预填端口并保存为暂停。关闭窗口后程序留在托盘。
+4. **访问者**　使用发布者复制的地址，在原应用里直接连接。组织登录仅用于管理网络和发布服务。请从其他网络实际验证目标应用。
 
-1. Install the Windows x64 client with .NET Framework 4.8. Put a trusted `client.rcfrp` beside Setup or open it in the desktop window. For a new network, follow the [deployment guide](docs/deployment.md).
-2. Review the relays, join and search for your application or port in the service list. Review exposure before enabling. New quick-start profiles accept all sources. Restrict sensitive services and require application authentication and encryption.
-3. For an application you plan to start later, search by port and save a paused profile. Resume it with the list switch or tray menu. Closing the window keeps the agent running.
-4. Choose a sharing method below. Test from an external network after registration. Keep the private organization file on the assigned publishing machine.
+1. **Administrators** create an organization bundle, deploy the numbered nodes using the [organization guide](docs/organization.md), and distribute only `organization.rcorg` to publishers.
+2. **Publishers** put that invitation beside Windows x64 Setup or open it in the desktop client. Verify the organization and confirm the device login on GitHub. After approval, find your application by name or port. Windows requires .NET Framework 4.8.
+3. **Enable** a service when it is safe to expose. Quick publishing accepts all sources. For sensitive services configure an allowlist, authentication and encryption first. You can prefill a port and save a paused profile. Closing the window keeps the agent running.
+4. **Visitors** enter the shared address in their application. GitHub sign-in is for publishers and administrators. Verify the actual application from an external network.
 
-## 分享方式 / Sharing options
+## 地址与分流 / Addresses and routing
 
 | 方式 / Mode | 发布者 / Host | 访问者 / Visitor |
 | --- | --- | --- |
-| 直接访问 / Direct | 通用 TCP、UDP 或网站，复制一个入口地址。 Share an address for TCP, UDP or a website. | 在原应用中连接该入口。 Use the original application. |
-| 多人均衡 TCP / Coordinated TCP | 勾选「多人均衡 TCP」，启用两个以上入口并生成 `.rcroute`。发布端按会话、速率和已预留的位置分配新连接。 Enable two or more endpoints and export a route file. The host considers sessions, throughput and pending reservations. | 使用 RCFRP 0.4.0+ 打开文件并启用访问，把本机地址填入应用。 Open the file with RCFRP 0.4.0+ and connect to the displayed loopback address. |
-| 访客选路 / Local selection | 也可将普通 TCP、UDP 入口导出为 `.rcroute`。 Ordinary TCP and UDP listeners also support access files. | RCFRP 根据该设备的负载和建连耗时选路。 Selection uses local load and TCP connection time. |
+| Minecraft Java 单地址 | 自动识别 Java 的 25565 或手选此模式，确认开启转移，点击「复制玩家地址」。 Choose Java single address, enable transfers and copy the address. | 在「多人游戏 → 添加服务器」粘贴地址即可。 Paste the same address in Multiplayer. No RCFRP installation or GitHub login. |
+| TCP、UDP、网站 / Direct | 复制已注册的入口地址或网站链接。 Copy a registered address or URL. | 直接连接该入口。 Use the original application. |
+| 客户端均衡 TCP / Coordinated TCP | 选两个以上入口，导出 `.rcroute`。 Select two or more endpoints and export a route file. | 此可选模式需要 RCFRP 0.4.0+。 This optional mode requires RCFRP 0.4.0+ on both sides. |
+| 访客选路 / Local selection | 普通 TCP 或 UDP 也可导出访问文件。 Ordinary TCP and UDP can also export route files. | RCFRP 按本机观测到的负载和耗时选路。 RCFRP selects a path using local observations. |
 
-每条连接使用一条线路。中继故障后，需要重新建立已中断的连接。多人均衡的访问文件带有发布端公开证书，方便访客核对服务身份。它不提供访客登录。普通 TCP 或 UDP 客户端若希望直接连接，选择通用协议。Minecraft Java 登录分流是单独的可选模式。
+Java 协议 766–775 可在新登录时按入口下行速率、活动会话和预留名额自动分流。服主可通过「检查服务器设置」备份并启用 `accepts-transfers=true`，重启游戏服生效。继续使用正版验证和白名单。其他协议版本留在首入口。每条连接使用一条线路。自动生成的 `sslip.io` 地址依赖第三方 DNS，首入口离线时需要改发备用地址。[单地址说明](docs/organization.md#java)
 
-Each connection uses one path. Reconnect interrupted sessions after a relay failure. Coordinated access files include the host's public certificate for server authentication. Applications remain responsible for visitor sign-in. Choose ordinary TCP or UDP for direct clients. Minecraft Java login transfers are optional.
+Java protocol versions 766–775 can transfer new logins based on downstream load, active sessions and pending reservations. Back up and enable `accepts-transfers=true` in the host tool, then restart the game server. Keep online authentication and an allowlist. Other versions stay on the first relay. Each connection uses one path. Generated `sslip.io` names depend on third-party DNS. If the initial relay fails, distribute a replacement address.
 
-## 功能与边界 / Features and scope
+## 一个 Hub 管理所有节点 / One Hub for the fleet
 
-- **协议**　同号 TCP 和 UDP、HTTP Host、HTTPS SNI 透传、可选自管域名自动证书、IP/CIDR 来源限制、兼容后端的 PROXY protocol、本机 IPv4/IPv6 和私有 IPv4 目标。
-- **桌面**　中文 WPF 原生窗口、开关和托盘操作、登录启动、入口会话分布、活动记录、网络与隧道归档、最近 50 版隧道历史、签名更新和失败回滚。
-- **部署**　Linux amd64、arm64 中继与无界面客户端。支持 systemd、滚动更新和同工作目录的 `rcfrp -ctl` 命令。客户端不提供网页面板。只在可信机器上保存凭据。
-- **范围**　每台发布主机单独授权。当前没有集中租户账号、设备远程控制或计费。公网可用性取决于实际授权、云防火墙、带宽及 DNS。
+部署包的第一台节点兼任 Hub。管理员登录桌面端的「组织管理」，点击「节点」即可核对各中继的在线状态、版本、隧道数、会话和本次启动后的流量。Owner 可单独暂停某台中继的新隧道接入，现有登记继续转发。成员使用同一份组织邀请。每个组织拥有独立的账号库和证书。
 
-- **Protocols** include independent TCP and UDP listeners on the same port, HTTP Host, TLS SNI, optional managed certificates, IP/CIDR rules, compatible PROXY protocol backends, IPv4/IPv6 loopback and private IPv4 targets.
-- **Desktop** includes a Chinese-language WPF window, tray controls, sign-in startup, live connection distribution, event summaries, archives, 50 revisions, signed updates and rollback.
-- **Deployment** supports Linux amd64 and arm64 relays and headless agents, systemd, rolling updates and workspace-local `rcfrp -ctl` commands. No web dashboard is served.
-- **Scope** is one trusted grant per publishing host. Central tenant accounts, remote device control and billing are outside this release. Public reachability depends on relay permissions, firewalls, bandwidth and DNS.
+The first node also serves as the Hub. Administrators use the desktop node list to check relay availability, version, registered tunnels, sessions and transferred bytes since startup. Owners can suspend new registrations on an individual relay while existing tunnels continue to serve. Each organization has its own account database, certificates and invitation.
+
+## 账号与配额 / Accounts and limits
+
+| 默认等级 / Default plan | 每条隧道 / Per tunnel | 隧道数 / Tunnels | 每月 / Month |
+| --- | ---: | ---: | ---: |
+| 普通用户 / Standard | 10 Mbps | 1 | 100 GB |
+| VIP | 25 Mbps | 2 | 500 GB |
+| Owner | 不限 / Unlimited | 不限 / Unlimited | 不限 / Unlimited |
+
+Owner 可单独修改三档。管理员权限与等级独立。组织主节点按 GitHub 数字 ID 执行权限、端口和配额，带宽在同一隧道的中继、方向和连接之间共享。月流量按 UTC 自然月计算，上下行合计。停用隧道保留名额，归档后释放。物理带宽和可用端口仍有上限。
+
+Owners can customize every plan. Administrative roles are independent of subscriptions. The coordinator enforces rights and quotas by numeric GitHub ID. Each tunnel shares bandwidth across relays, directions and connections. Monthly usage counts both directions in UTC calendar months. Paused tunnels retain their allocation. Archiving releases it. Physical bandwidth and available ports still apply.
+
+## 平台和兼容性 / Platforms and compatibility
+
+- 中文 WPF 桌面端支持托盘开关、登录启动、入口会话分布、组织管理、最近 50 版隧道历史和签名自动更新。Linux amd64 与 arm64 支持中继和 `rcfrp -ctl`。客户端没有网页面板。
+- 支持 HTTP Host、HTTPS SNI 透传、可选自动证书、IP/CIDR、PROXY protocol 和局域网目标。已有 `client.rcfrp` 独立网络继续使用原有凭据。管理式网络的每条隧道独占一个端口号，独立部署另支持 TCP 和 UDP 同号。
+- The WPF client offers tray controls, login startup, live relay sessions, organization administration, 50 revisions and signed automatic updates. Linux amd64 and arm64 support relays and headless agents. The client serves no web dashboard.
+- HTTP Host, TLS SNI, optional managed certificates, IP/CIDR rules, PROXY protocol and LAN targets are supported. Standalone `client.rcfrp` deployments continue to use their private grants. Managed tunnels reserve distinct port numbers. Standalone networks can also bind TCP and UDP on the same port.
 
 ## License
 

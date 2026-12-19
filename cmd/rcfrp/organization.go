@@ -22,6 +22,7 @@ const accountDir = ".rcfrp-account"
 type savedLogin struct {
 	cluster.Access
 	Device string
+	GitHub *savedGitHub `json:",omitempty"`
 }
 type orgSession struct {
 	savedLogin
@@ -68,10 +69,21 @@ func readLogin() (savedLogin, error) {
 	if e != nil || json.Unmarshal(raw, &v) != nil || v.Network.Validate() != nil || !ticketID.MatchString(v.Device) || v.Session != "" && (!ticketID.MatchString(v.Session) || v.ID <= 0) {
 		return savedLogin{}, errors.New("账号存档不可用，请重新打开组织文件")
 	}
+	if g := v.GitHub; g != nil {
+		if !g.valid() || g.Provider.Validate() != nil || v.Session != "" && v.ID != g.User.ID {
+			v.GitHub = nil
+		}
+	}
 	return v, nil
 }
 func (r *router) loadAccount() {
 	v, e := readLogin()
+	if errors.Is(e, os.ErrNotExist) {
+		if n := defaultNetwork(); n != nil {
+			v = savedLogin{Access: cluster.Access{Network: *n}, Device: rand.Text()}
+			e = nil
+		}
+	}
 	if e != nil {
 		if !errors.Is(e, os.ErrNotExist) {
 			r.accountError = "无法读取本机账号存档，请重新导入组织文件"
@@ -109,7 +121,7 @@ func (r *router) accountView() any {
 			}
 		}
 	}
-	return map[string]any{"Other": elsewhere, "Name": a.Network.Name, "Site": a.Network.ID(), "Code": a.code.Code, "Expires": a.expires.Unix(), "Status": a.status,
+	return map[string]any{"GitHub": a.githubView(), "Other": elsewhere, "Name": a.Network.Name, "Site": a.Network.ID(), "Code": a.code.Code, "Expires": a.expires.Unix(), "Status": a.status,
 		"Error": a.lastError, "SignedIn": a.Session != "" && a.status.User.ID == a.ID && a.lastError == "",
 		"Stored": a.Session != "", "Admin": a.Session != "" && a.status.User.Entitled() && a.status.User.Manager()}
 }
@@ -156,131 +168,6 @@ func (r *router) refreshOrg(ctx context.Context) error {
 	r.installManagedEdges()
 	return nil
 }
-func (r *router) login(ctx context.Context, network *cluster.Network) error {
-	r.mu.Lock()
-	current := r.org
-	if current != nil && (current.Session != "" || current.cancel != nil) {
-		r.mu.Unlock()
-		return errors.New("请先取消当前登录或退出已有账号")
-	}
-	if network == nil && current != nil {
-		network = &current.Network
-	}
-	r.mu.Unlock()
-	if network == nil {
-		return errors.New("请先选择管理员提供的 organization.rcorg 文件")
-	}
-	c, e := cluster.NewClient(*network)
-	if e != nil {
-		return e
-	}
-	code, e := c.Begin(ctx)
-	if e != nil {
-		c.Close()
-		return e
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if current != r.org || r.draining {
-		c.Close()
-		return errors.New("请重新开始登录")
-	}
-	device := rand.Text()
-	if current != nil {
-		device = current.Device
-		current.client.Close()
-	}
-	v := savedLogin{Access: cluster.Access{Network: *network}, Device: device}
-	if e = persistLogin(v); e != nil {
-		c.Close()
-		return errors.New("无法保存账号信息，请检查目录权限")
-	}
-	life, cancel := context.WithTimeout(r.ctx, time.Duration(code.Seconds)*time.Second)
-	a := &orgSession{savedLogin: v, client: c, code: code, cancel: cancel, expires: time.Now().Add(time.Duration(code.Seconds) * time.Second)}
-	r.org = a
-	r.accountError = ""
-	go r.awaitLogin(life, a, code)
-	return nil
-}
-func (r *router) awaitLogin(ctx context.Context, a *orgSession, code cluster.Code) {
-	var result cluster.SignIn
-	var e error
-	for {
-		select {
-		case <-ctx.Done():
-			e = errors.New("登录已取消或过期，请重新授权")
-		case <-time.After(time.Duration(code.Interval) * time.Second):
-			result, e = a.client.Poll(ctx, code.Handle)
-		}
-		if e != nil || !result.Pending {
-			break
-		}
-	}
-	r.mu.Lock()
-	if r.org != a || a.code.Handle != code.Handle || a.cancel == nil {
-		r.mu.Unlock()
-		return
-	}
-	a.cancel()
-	a.cancel = nil
-	a.code = cluster.Code{}
-	if e == nil {
-		if !ticketID.MatchString(result.Session) || result.User.ID <= 0 {
-			e = errors.New("组织返回的登录信息无效")
-		} else {
-			v := a.savedLogin
-			v.ID = result.User.ID
-			v.Session = result.Session
-			if persistLogin(v) != nil {
-				e = errors.New("保存登录信息失败")
-			} else {
-				a.savedLogin = v
-			}
-		}
-	}
-	if e != nil {
-		a.lastError = e.Error()
-	}
-	r.mu.Unlock()
-	if e == nil {
-		_ = r.refreshOrg(r.ctx)
-	}
-}
-func (r *router) signOut(ctx context.Context, local bool) error {
-	r.mu.Lock()
-	a := r.org
-	if a == nil {
-		r.mu.Unlock()
-		return nil
-	}
-	session := a.Session
-	if a.cancel != nil {
-		a.cancel()
-		a.cancel = nil
-		a.code = cluster.Code{}
-	}
-	r.mu.Unlock()
-	if session != "" && !local {
-		if err := a.client.Logout(ctx, session); err != nil && !errors.Is(err, cluster.ErrSession) {
-			return errors.New("服务端未确认退出。可稍后重试，或仅清除本机登录。")
-		}
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.org != a || a.Session != session {
-		return nil
-	}
-	a.Session = ""
-	a.ID = 0
-	a.status = cluster.Status{}
-	r.events = nil
-	a.lastError = ""
-	r.installManagedEdges()
-	if err := persistLogin(a.savedLogin); err != nil {
-		return errors.New("本机账号文件无法更新，请检查目录权限")
-	}
-	return nil
-}
 func (r *router) orgAction(ctx context.Context, in orgRequest) (any, error) {
 	r.mu.Lock()
 	busy := r.changing || r.draining || !r.accountBusy.CompareAndSwap(false, true)
@@ -290,14 +177,12 @@ func (r *router) orgAction(ctx context.Context, in orgRequest) (any, error) {
 	}
 	defer r.accountBusy.Store(false)
 	switch in.Action {
-	case "login":
-		return nil, r.login(ctx, in.Network)
+	case "login", "github":
+		return nil, r.login(ctx, in.Network, in.Action == "github")
 	case "refresh":
 		return nil, r.refreshOrg(ctx)
-	case "logout":
-		return nil, r.signOut(ctx, false)
-	case "forget":
-		return nil, r.signOut(ctx, true)
+	case "logout", "leave", "forget":
+		return nil, r.signOut(ctx, in.Action == "forget", in.Action == "leave")
 	case "cancel":
 		r.mu.Lock()
 		defer r.mu.Unlock()

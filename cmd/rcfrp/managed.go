@@ -76,6 +76,9 @@ func (r *router) installManagedEdges() {
 	if a != nil && a.Session != "" && a.status.User.Entitled() {
 		scope := a.Network.Scope(a.ID)
 		grants := a.mine()
+		if _, ok := r.ownerJavaLocked(); ok {
+			grants = append([]cluster.Assignment{*a.status.OwnerJava}, grants...)
+		}
 		if a.status.Next > 0 {
 			grants = append(grants, cluster.Assignment{Port: a.status.Next})
 		}
@@ -257,7 +260,7 @@ func managedBinds(items []profile, scope string) ([]cluster.Bind, error) {
 	var binds []cluster.Bind
 	seen := map[int]bool{}
 	for _, p := range items {
-		if p.Archived || p.Scope != scope {
+		if p.Archived || p.Scope != scope || p.reserved() {
 			continue
 		}
 		if p.visitor() || len(p.Edges) == 0 {

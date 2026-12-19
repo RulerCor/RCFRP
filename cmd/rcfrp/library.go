@@ -145,6 +145,20 @@ func (r *router) apply(c change) error {
 	p := c.Item
 	i := slices.IndexFunc(items, func(x profile) bool { return x.ID == p.ID })
 	scope := r.scopeLocked()
+	if special, ok := r.ownerJavaLocked(); ok && p.ID == special.ID {
+		if c.Action != "start" && c.Action != "stop" {
+			return errors.New("专属入口由组织保留，可在本机启用或暂停")
+		}
+		if i < 0 && c.Action == "start" {
+			items = append(items, special)
+			i = len(items) - 1
+		} else if i >= 0 && items[i].Scope == scope {
+			special.Enabled = items[i].Enabled
+			items[i] = special
+		}
+	} else if i >= 0 && items[i].reserved() {
+		return errors.New("此账号当前没有该专属入口")
+	}
 	if i >= 0 && !visibleIn(items[i], scope) {
 		return errors.New("请登录此隧道所属的组织账号")
 	}

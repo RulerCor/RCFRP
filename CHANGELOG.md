@@ -1,3 +1,21 @@
+# RCFRP v0.6.0
+
+## 先登录 GitHub，再接入组织
+
+- 在 Windows 桌面端登录 GitHub，用当前 Windows 账号加密保存登录凭证。也可从邀请直接「登录并接入」。再接入信任同一登录服务的组织时自动识别数字身份。断开组织可保留登录，退出 GitHub 会撤销本机两种会话。
+- 修复剪贴板被占用时授权页打不开的问题。设备码可选中或手动输入。遇到短暂断网时客户端会继续轮询，取消登录会通知登录服务。
+- Hub 可为 Owner 预留一条默认暂停的 Java 双入口隧道。只有对应账号能在开服电脑上启用。玩家只需服务器地址。此选项默认关闭，普通组织和现有端口池保持原样。
+- 更新中断后可复用同一安装包的完整分段。安装前仍校验签名、长度和整包摘要。升级前先备份，空闲时按中继、Hub、桌面端的顺序升级。原邀请继续有效，旧会话首次保存独立身份需要一次 GitHub 授权。
+
+## Sign in to GitHub before joining an organization
+
+- Sign in from the Windows client and save a user-protected credential. An invitation can combine both steps. Trusted organizations recognize the GitHub numeric ID and assign their own roles. Disconnect to keep the login or sign out to revoke both sessions on this device.
+- The GitHub page opens even if another program holds the clipboard. Select the device code or enter it manually. Polling tolerates brief disconnections and the login service receives cancellation requests.
+- A Hub can reserve a paused Java tunnel for its Owner across multiple relays. Only the matching account can start it. Players enter one server address. The option defaults to off and leaves regular port pools intact.
+- Interrupted updates can reuse complete ranges for the same archive. Manifest signature, size and full digest checks remain mandatory. Back up and upgrade idle relays, the Hub and then desktops. Existing invitations remain valid. Legacy sessions require GitHub authorization once to save a separate login.
+
+[组织与玩家指南 / Organizations and players](https://github.com/RulerCor/RCFRP/blob/v0.6.0/docs/organization.md) · [更新指南 / Updates](https://github.com/RulerCor/RCFRP/blob/v0.6.0/docs/updates.md)
+
 # RCFRP v0.5.1
 
 ## GitHub 登录连接恢复与归档还原

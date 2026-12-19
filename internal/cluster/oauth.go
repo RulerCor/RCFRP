@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-// GitHub's device grant is redeemed only by the selected organization.
+// GitHub's device grant is redeemed only by the selected login service.
 // The desktop never receives a GitHub token and cannot assert a username.
 // No OAuth scope is requested. Discard both GitHub tokens after GET /user.
 type provider struct {
@@ -26,6 +26,7 @@ type provider struct {
 	client       *http.Client
 }
 type deviceGrant struct {
+	personal      bool
 	code          string
 	expires, next time.Time
 	interval      time.Duration
@@ -187,7 +188,7 @@ func (p provider) attempt(ctx context.Context, path string, data url.Values, bea
 var errGitHubOffline = errors.New("组织暂时无法连接 GitHub，请稍后再试")
 var codeFormat = regexp.MustCompile(`^[A-Z0-9]{4}-[A-Z0-9]{4}$`)
 
-func (d *devices) begin(ctx context.Context) (Code, error) {
+func (d *devices) begin(ctx context.Context, personal bool) (Code, error) {
 	d.mu.Lock()
 	for k, a := range d.pending {
 		if !a.expires.After(time.Now()) {
@@ -215,11 +216,24 @@ func (d *devices) begin(ctx context.Context) (Code, error) {
 	ticket := token()
 	delta := time.Duration(raw.Interval) * time.Second
 	d.mu.Lock()
-	d.pending[hash(ticket)] = &deviceGrant{raw.Device, time.Now().Add(time.Duration(raw.Seconds) * time.Second), time.Now().Add(delta), delta}
+	d.pending[hash(ticket)] = &deviceGrant{personal: personal, code: raw.Device, expires: time.Now().Add(time.Duration(raw.Seconds) * time.Second), next: time.Now().Add(delta), interval: delta}
 	d.mu.Unlock()
 	return Code{raw.Code, ticket, raw.Interval, raw.Seconds}, nil
 }
+func (d *devices) cancelPersonal(handle string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	id := hash(handle)
+	if g := d.pending[id]; g == nil || !g.personal {
+		return denied
+	}
+	delete(d.pending, id)
+	return nil
+}
 func (d *devices) poll(ctx context.Context, handle string, s *Store) (SignIn, error) {
+	return d.exchange(ctx, handle, false, s.login)
+}
+func (d *devices) exchange(ctx context.Context, handle string, personal bool, finish func(int64, string) (SignIn, error)) (SignIn, error) {
 	// Leave time for the Hub to return the reply before the 13s client limit.
 	ctx, done := context.WithTimeout(ctx, 11500*time.Millisecond)
 	defer done()
@@ -230,6 +244,10 @@ func (d *devices) poll(ctx context.Context, handle string, s *Store) (SignIn, er
 		delete(d.pending, id)
 		d.mu.Unlock()
 		return SignIn{}, errors.New("此次授权已过期，请重新登录")
+	}
+	if g.personal != personal {
+		d.mu.Unlock()
+		return SignIn{}, denied
 	}
 	if g.next.After(time.Now()) {
 		d.mu.Unlock()
@@ -245,6 +263,11 @@ func (d *devices) poll(ctx context.Context, handle string, s *Store) (SignIn, er
 	}
 	e := d.github.request(ctx, "/login/oauth/access_token", url.Values{"client_id": {d.github.id}, "device_code": {g.code}, "grant_type": {"urn:ietf:params:oauth:grant-type:device_code"}}, "", &out)
 	d.mu.Lock()
+	if d.pending[id] != g || !g.expires.After(time.Now()) {
+		delete(d.pending, id)
+		d.mu.Unlock()
+		return SignIn{}, errors.New("此次授权已取消或过期")
+	}
 	if e != nil && !errors.Is(e, errGitHubOffline) {
 		delete(d.pending, id)
 		d.mu.Unlock()
@@ -270,5 +293,5 @@ func (d *devices) poll(ctx context.Context, handle string, s *Store) (SignIn, er
 	if e = d.github.request(ctx, "/user", nil, out.Token, &user); e != nil {
 		return SignIn{}, e
 	}
-	return s.login(user.ID, user.Login)
+	return finish(user.ID, user.Login)
 }

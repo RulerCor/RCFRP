@@ -39,6 +39,7 @@ type Store struct {
 	path        string
 	clock       func() time.Time
 	db          database
+	ownerJava   *Assignment
 	ports       []int
 	nodes       int
 	tickets     map[string]grant
@@ -203,7 +204,7 @@ func (s *Store) status(u User) (Status, error) {
 	if e != nil {
 		return Status{}, e
 	}
-	v := Status{User: u, Limits: s.db.Plans.For(u), Revision: s.db.Revision, Nodes: s.nodes}
+	v := Status{User: u, OwnerJava: s.reservedFor(u), Limits: s.db.Plans.For(u), Revision: s.db.Revision, Nodes: s.nodes}
 	busy := map[int]bool{}
 	for _, t := range s.db.Tunnels {
 		busy[t.Port] = true
@@ -212,7 +213,11 @@ func (s *Store) status(u User) (Status, error) {
 		}
 	}
 	slices.SortFunc(v.Assigned, func(a, b Assignment) int { return a.Port - b.Port })
-	if u.Entitled() && (v.Limits.Tunnels == 0 || len(v.Assigned) < v.Limits.Tunnels) {
+	used := len(v.Assigned)
+	if v.OwnerJava != nil {
+		used++
+	}
+	if u.Entitled() && (v.Limits.Tunnels == 0 || used < v.Limits.Tunnels) {
 		for _, port := range s.ports {
 			if !busy[port] {
 				v.Next = port
@@ -246,6 +251,9 @@ func (s *Store) reconcile(key string, q Sync) (Status, error) {
 	}
 	d := s.copy()
 	count := 0
+	if s.reservedFor(u) != nil {
+		count++
+	}
 	existing := map[int]bool{}
 	for k, v := range d.Tunnels {
 		if v.UserID == u.ID && v.Device == q.Device {
@@ -331,6 +339,9 @@ func (s *Store) admin(key string) (AdminView, error) {
 			return AdminView{}, e
 		}
 		out.Users = append(out.Users, u)
+	}
+	if special := s.reservedFor(me); special != nil {
+		out.Tunnels = append(out.Tunnels, *special)
 	}
 	for _, v := range d.Tunnels {
 		out.Tunnels = append(out.Tunnels, v)

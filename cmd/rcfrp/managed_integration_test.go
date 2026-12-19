@@ -97,7 +97,11 @@ func managedRouter(t *testing.T) (*router, int, []context.CancelFunc) {
 	}
 	t.Cleanup(func() { cancel(); wait(t, func() bool { return len(r.slots) == 0 }); r.org.client.Close() })
 	check(t, r.refreshOrg(ctx))
-	if len(r.nodes) != 2 || r.org.status.Next != public || !r.org.status.User.Manager() {
+	expected := 2
+	if r.org.status.OwnerJava != nil {
+		expected += 2
+	}
+	if len(r.nodes) != expected || r.org.status.Next != public || !r.org.status.User.Manager() {
 		t.Fatal("organization not ready")
 	}
 	w := httptest.NewRecorder()

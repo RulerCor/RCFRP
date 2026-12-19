@@ -8,10 +8,17 @@
 **发布者**是在自己电脑上开放服务的人。**访问者**直接在对应应用里使用分享的公网地址。访问者不需要组织身份。只有主动选择专用 TCP 均衡或导入 `.rcroute` 时，访问者才使用 RCFRP。
 
 1. Windows x64 安装器和管理员给的 `organization.rcorg` 放在同一目录。安装完成后预览，也可以拖入桌面端。核对组织名称、标识、节点地址和管理员提供的信息。
-2. 点击「使用 GitHub 登录」。客户端会复制一次性设备码，并打开 [GitHub 设备授权](https://github.com/login/device)。只在该页面输入本次操作生成的码，确认应用和权限。无需授权仓库、邮箱或写入权限。不要转发设备码。
+2. 点击「登录并接入」。客户端会尝试复制一次性设备码并打开 [GitHub 设备授权](https://github.com/login/device)。剪贴板忙时可以直接输入屏幕上的码，或选中后重试复制。浏览器没有打开时可手动访问官方链接。只在该页面输入本次操作生成的码，确认应用和权限。无需授权仓库、邮箱或写入权限。不要转发设备码。
 3. 首次加入默认需要审批。批准后从「本机服务」搜索进程或端口。确认应用可以公开，点击「一键启用」。可以先配置来源 IP/CIDR。若程序还没启动，输入完整端口后选择预填并保存为暂停。
 4. 在「我的隧道」核对注册结果及本机监听状态，再复制地址。公开前还需检查云防火墙、主机防火墙、应用认证及外部访问。公网侧流量的加密取决于应用，HTTP 或普通游戏协议不会自动变成 HTTPS。
 5. 「账号与用量」显示当前身份、额度和占用。暂停保留端口与名额，归档后释放。设备丢失后可在新设备登录，确认释放原设备的名额。旧端口有可能被重新分配，请停止传播过期地址。
+
+### 在桌面端保存账号
+
+- 想先登录时，打开「账号与用量 → 登录 GitHub」。组织安装包会随附公开的 `organization.rcorg`。安装时保留预览选项即可记住登录服务。便携版读取工作目录中的同名文件。没有预设登录服务的通用版，首次选择受信任的公开邀请即可。登录只保存身份，接入前不会向目标组织申请成员资格或开通隧道。
+- 核对 GitHub 账号和应用。授权完成后，窗口会显示用户名和数字 ID。选择「接入组织」，或者打开另一份邀请并确认。信任该登录服务的组织会自动识别账号，并按自己的审批、等级和管理员规则处理。登录凭证过期、已被撤销或换电脑后，需要重新授权。旧版只保存了组织会话，升级会保留会话。要保存独立登录，可以在方便断开连接时退出旧会话再登录一次。
+- 「断开组织」停止本机的组织隧道，保留账号与隧道配置。之后接入同一组织时，之前已启用的隧道会尝试重新连接。「退出 GitHub」会同时注销本机的身份凭证和当前组织会话。仅清除本机登录不会远程注销会话。每次操作只影响当前工作目录。
+- Windows 用当前用户的 DPAPI 加密工作目录中的 `.rcfrp-account/login`。Linux 使用权限为 0600 的文件。客户端保存的是登录服务签发的凭证。GitHub 访问令牌只用于读取公开身份，随后丢弃。独立登录与组织会话各自有效 30 天，每类每账号最多保留 12 份。账号凭证不能直接调用组织管理接口。
 
 <a id="java"></a>
 ## Minecraft Java 单地址
@@ -69,6 +76,22 @@ jq '{Action:"login", Network:.}' organization.rcorg | ./rcfrp -ctl organization
 printf '%s' '{"Action":"refresh"}' | ./rcfrp -ctl organization
 ```
 
+如需分步操作，先用 `Action` 为 `github` 的请求选择登录服务并完成设备授权，再用 `login` 接入目标组织。`leave` 保留身份，`logout` 退出两种会话，`cancel` 取消待确认的设备授权。请勿分享包含设备码的状态输出。
+
+### 可选的 Hub 设置
+
+默认只信任自己签发的 GitHub 身份。若多个组织共同运营一个登录服务，各目标 Hub 可将 `RCFRP_GITHUB_ISSUER_FILE` 指向该服务的公开 `.rcorg` 文件。文件必须由运维人员核实并固定，且允许 systemd 服务读取。信任该服务意味着它能为包括 Owner 在内的数字 ID 证明身份，只有信任其运营和安全措施时才设置。普通成员无法通过导入文件为 Hub 增加信任。未建立信任时，请退出当前 GitHub 登录，用目标组织的邀请重新授权。
+
+每次接入时，客户端只把可复用凭证交给原登录服务。目标 Hub 得到的是绑定其完整证书指纹、45 秒有效、仅限一次的交换码。目标 Hub 向它预设的登录服务核实身份，自己决定成员资格、权限和配额。Hub 在 `github-logins.json` 保存身份、到期时间和凭证摘要。撤销组织会话不会删除独立登录，若丢失设备需阻止再次接入，应同时停用该成员。
+
+多节点 Hub 可临时设置 `RCFRP_OWNER_JAVA_PORT=25565`，为当前组织 Owner 保留一个 TCP 入口。默认关闭。该端口必须在普通池外，避开控制端口及 17890，并在各中继可用。它优先占一个隧道名额，遵守 Owner 自定义的带宽和流量额度。提前配置同一端口的云与主机防火墙。修改前先在 Hub 目录离线检查，以下为示例。
+
+```sh
+RCFRP_OWNER_JAVA_PORT=25565 ./rcfrps organization verify -c node.json
+```
+
+选择维护窗口，为 Hub 服务配置相应的 systemd 环境变量并重启。在 `rcfrps update --status` 中核对 `Organization.OwnerJavaPort`。使用 Owner 账号在开服电脑接入，打开「我的隧道 → Minecraft Java · 专属」。首次默认暂停，确认本机服务为 `127.0.0.1:25565` 后点击「一键启用」。同时只能有一台设备的会话占用这些入口。旧程序若仍占同一端口，需要先安排切换。暂停保留授权，移除 Hub 设置并重启后取消保留。组织普通成员继续按端口池分配。
+
 ### GitHub 登录遇到超时
 
 Hub 对 GitHub 的连接超时会触发重新解析。申请设备码、读取公开身份遇到临时故障时可再请求一次。每一步有总时限。授权令牌的交换按 GitHub 的轮询间隔进行。遇到限流请稍后重试，证书验证失败时请检查系统时间和根证书。若持续超时，请从 Hub 所在网络检查 `github.com` 和 `api.github.com` 的 HTTPS 连通性。请勿将设备码、令牌或配置私钥放入工单。
@@ -97,12 +120,18 @@ Owner 可暂停某一台节点的新隧道注册。已有登记仍接受应用�
 
 主节点是本版的集中授权点。它不可用时无法登录、核发端口或续领配额，已连接的托管隧道也会在续期失败后关闭。请监控它的健康情况并保留可恢复的备份。单个工作目录可保存 256 条配置，包含归档项。默认 256 个并发工作槽由各种会话共享。组织可按需部署多台发布主机。账户套餐上限、程序资源和网络容量分别生效。
 
-- **组织备份**　在维护窗口暂停相关服务并确认没有活动会话。加密备份每台的 `/opt/rcfrp-org-<port>/node.json`、`update.json`、邀请和主节点 `/var/lib/rcfrp-org-<port>/` 的内容，包含 `organization.json` 与 `traffic/`。注意 systemd 动态用户目录可能是符号链接。备份实际内容，并保留访问权限。不要导入其他组织的账号文件。
+- **组织备份**　在维护窗口暂停相关服务并确认没有活动会话。加密备份每台的 `/opt/rcfrp-org-<port>/node.json`、`update.json`、邀请和主节点 `/var/lib/rcfrp-org-<port>/` 的内容，包含 `organization.json`、`github-logins.json`（如有）与 `traffic/`。备份自定义的 systemd 环境配置和可选登录服务文件。注意 systemd 动态用户目录可能是符号链接。备份实际内容，并保留访问权限。不要导入其他组织的账号文件。
 - **恢复**　保留故障现场，停服务后用同一组织、证书、节点顺序、端口、版本和匹配的状态恢复。确认文件权限，先启主节点再启动其他节点。用 `update --status`、管理员登录、当前流量、端口分配和外部连接核对结果。证书有效期三年，过期或更换公网 IP 前安排重新签发、重新分发邀请和迁移。新建部署包会更换信任根。
 - **客户端备份**　退出程序后备份配置库、网络、更新策略及发布证书目录。原始登录文件包含设备会话，不应传给他人。换电脑请重新登录并确认已释放或迁移旧入口。恢复历史时只恢复当前账号及独立网络可见的项目，端口仍要重新获批。游戏世界和应用数据由应用自行备份。
 
 <a id="english"></a>
 ## English
+
+**Saved GitHub sign-in** is available before enrollment in v0.6.0. Place the public invitation beside Setup or the portable client, or select it once as the trusted login service. Choose sign in first, then connect, or sign in and join from an invitation. A busy clipboard leaves the code selectable. You can still open the official page and type the code. Disconnecting keeps the personal login while stopping managed tunnels. Previously enabled tunnels can reconnect on rejoining. Sign out to invalidate both credentials on this device. A local erase alone cannot invalidate server records. Older organization sessions are preserved and need one new authorization to save a separate identity.
+
+**Operating a shared login service** is optional. A Hub trusts only its own issuer by default. A Hub operator may pin one additional public invitation with `RCFRP_GITHUB_ISSUER_FILE`. The issuer is trusted for all identities, including the Owner. Verify the file independently and protect it against changes. The desktop sends its reusable credential only to its original service. Each destination receives a one-use grant bound to its full certificate fingerprint for 45 seconds. Sign-in records use hashed credentials in `github-logins.json`. Personal credentials and organization sessions have separate 30-day lifetimes and 12-session caps. To deny re-entry after device loss, disable the member as well as revoking sessions.
+
+**A temporary Owner reservation** can be enabled on a multi-node Hub with `RCFRP_OWNER_JAVA_PORT=25565`. Select a free TCP port outside the pool and control ports. Check the setting offline with `organization verify`, then restart the Hub during maintenance with the same environment. This counts as one prioritized slot and respects custom limits. Only the Owner sees the paused preset. Start on the publishing computer with the game listening on `127.0.0.1:25565`. Only one Owner session can publish it at a time. Stop before switching computers. Remove the setting and restart to withdraw it.
 
 **Players and visitors** use a normal address in the application. In Minecraft Java, paste the full shared value into Multiplayer including any nonstandard port. The publisher can choose Java single address in the service list. A Java process on port 25565 is recognized automatically. Use the host tool or `RCFRP.exe -minecraft-settings` to preview the selected `server.properties`, back it up, enable `accepts-transfers=true` and restart the game server. Keep online authentication and an allowlist. Check the specific server, mods and login plugins. Players need only their game and required mods.
 
@@ -120,4 +149,4 @@ If a resolver repeatedly returns an unreachable address, an operator can set `RC
 
 **Limits** apply across devices. Standard starts at 10 Mbps per tunnel, one tunnel and 100 GB/month. VIP starts at 25 Mbps, two tunnels and 500 GB/month. Owner limits default to zero for unlimited. Administrators keep their own plan. A managed tunnel shares one port across relays. Pausing retains its slot. Archiving releases it. Members may release their own lost-device ports. A shared token bucket covers all paths, connections and directions of a tunnel. Short bursts are possible. Monthly traffic counts both directions in decimal GB and resets on the UTC month boundary. Crashes can leave the last reservation charged. On downgrade the oldest assignments retain priority. The normal authorization heartbeat is three seconds.
 
-**Operations** require the coordinator for login and lease renewal. Its outage can interrupt all managed tunnels. A local workspace holds up to 256 profiles and shares 256 work slots. Plan capacity, network throughput and these implementation limits are independent. In a maintenance window, stop the services and encrypt backups of each `node.json` and `update.json`, the invitation and the primary state directory including the account database and traffic records. Preserve the actual contents of systemd state directories. Restore the same identity, version, addresses, order and ports before starting the primary and then followers. Plan ahead for three-year certificate expiry. Keep agent workspaces private. Session files are device credentials. Recover on a new machine by signing in again and checking old assignments. See [updates](updates.md) and [workspace recovery](deployment.md).
+**Operations** require the coordinator for login and lease renewal. Its outage can interrupt all managed tunnels. A local workspace holds up to 256 profiles and shares 256 work slots. Plan capacity, network throughput and these implementation limits are independent. In a maintenance window, stop the services and encrypt backups of each `node.json` and `update.json`, the invitation and the primary state directory including the account database, login records, custom systemd settings, optional issuer file and traffic records. Preserve the actual contents of systemd state directories. Restore the same identity, version, addresses, order and ports before starting the primary and then followers. Plan ahead for three-year certificate expiry. Keep agent workspaces private. Session files are device credentials. Recover on a new machine by signing in again and checking old assignments. See [updates](updates.md) and [workspace recovery](deployment.md).

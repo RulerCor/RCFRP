@@ -27,6 +27,8 @@ import (
 // cached resources cannot look like a session authorized by the controller.
 var ErrSession = errors.New("登录会话已失效，请重新使用 GitHub 登录")
 
+var ErrOffline = errors.New("无法连接组织，请检查网络、证书或主节点状态")
+
 const prefix = "/rcfrp/1/"
 
 type Client struct {
@@ -66,7 +68,7 @@ func (c *Client) call(ctx context.Context, secret, path string, in, out any) err
 	}
 	res, e := c.http.Do(q)
 	if e != nil {
-		return errors.New("无法连接组织，请检查网络、证书或主节点状态")
+		return ErrOffline
 	}
 	defer res.Body.Close()
 	raw, e := io.ReadAll(io.LimitReader(res.Body, 8<<20))
@@ -91,8 +93,11 @@ func (c *Client) call(ctx context.Context, secret, path string, in, out any) err
 	}
 	return nil
 }
-func (c *Client) Begin(ctx context.Context) (v Code, e error) {
-	e = c.call(ctx, "", "login", struct{}{}, &v)
+func (c *Client) Begin(ctx context.Context) (Code, error) {
+	return c.begin(ctx, "login")
+}
+func (c *Client) begin(ctx context.Context, path string) (v Code, e error) {
+	e = c.call(ctx, "", path, struct{}{}, &v)
 	if e == nil && (!codeFormat.MatchString(v.Code) || !validID.MatchString(v.Handle) || v.Seconds < 1 || v.Seconds > 3600 || v.Interval < 1 || v.Interval > 60) {
 		e = errors.New("GitHub 授权信息无效")
 	}
@@ -133,6 +138,8 @@ type Server struct {
 	hub      *Store
 	upstream *Client
 	devices  *devices
+	identity *identities
+	issuer   *Client
 	gate     sync.Mutex
 	limit    map[string]*rate.Limiter
 	ctx      context.Context
@@ -145,15 +152,18 @@ func NewServer(c Config, dir string) (*Server, error) {
 	if e := c.Validate(); e != nil {
 		return nil, e
 	}
-	s := &Server{cfg: c, limit: map[string]*rate.Limiter{}, ctx: context.Background(), bind: "0.0.0.0"}
+	s := &Server{cfg: c, limit: map[string]*rate.Limiter{}, ctx: context.Background(), bind: c.Network.Nodes[c.Index].ListenHost()}
 	var e error
 	s.load.touch()
-	if net.ParseIP(c.Network.Nodes[c.Index].Host).IsLoopback() {
-		s.bind = c.Network.Nodes[c.Index].Host
-	}
 	if c.Index == 0 {
 		ports, _ := Ports(c.Pool, c.Network.Nodes[0].Port)
 		s.hub, e = Open(filepath.Join(dir, "organization.json"), c.OwnerID, ports, len(c.Network.Nodes))
+		if e == nil {
+			e = s.hub.reserveJava(c.Network, os.Getenv("RCFRP_OWNER_JAVA_PORT"))
+		}
+		if e == nil {
+			e = s.configureIdentity(dir)
+		}
 		s.devices = newDevices(c.ClientID)
 	} else {
 		s.upstream, e = NewClient(c.Network)
@@ -205,6 +215,9 @@ func (s *Server) Run(ctx context.Context, ln net.Listener) error {
 	s.closing = true
 	s.gate.Unlock()
 	s.wg.Wait()
+	if s.issuer != nil {
+		s.issuer.Close()
+	}
 	if s.hub != nil {
 		if err := s.hub.flush(); err != nil {
 			return err
@@ -272,12 +285,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 		return
 	}
 	var out any
-	if action == "login" {
+	if action == "login" || action == "github/login" {
 		if !s.allow(q.RemoteAddr) {
 			http.Error(w, "slow down", 429)
 			return
 		}
-		out, err = s.devices.begin(q.Context())
+		out, err = s.devices.begin(q.Context(), action == "github/login")
 	} else if secret == "" {
 		err = denied
 	} else {
@@ -285,6 +298,34 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 		switch action {
 		case "poll":
 			out, err = s.devices.poll(q.Context(), secret, s.hub)
+		case "github/poll":
+			out, err = s.devices.exchange(q.Context(), secret, true, s.identity.issue)
+		case "github/cancel":
+			err = s.devices.cancelPersonal(secret)
+		case "github/me":
+			out, err = s.identity.me(key)
+		case "github/logout":
+			err = s.identity.logout(key)
+		case "github/grant", "github/redeem", "github/join":
+			var p party
+			if err = Decode(raw, &p); err == nil {
+				if !fingerprint.MatchString(p.Fingerprint) {
+					err = denied
+					break
+				}
+				switch action {
+				case "github/grant":
+					out, err = s.identity.grant(key, p.Fingerprint)
+				case "github/redeem":
+					out, err = s.identity.redeem(key, p.Fingerprint)
+				case "github/join":
+					if !s.allow(q.RemoteAddr) {
+						http.Error(w, "slow down", 429)
+						return
+					}
+					out, err = s.join(q.Context(), secret, p.Fingerprint)
+				}
+			}
 		case "account":
 			out, err = s.hub.account(key)
 		case "members":
@@ -343,7 +384,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 		return
 	}
 	switch action {
-	case "manage", "sync", "logout", "login":
+	case "manage", "sync", "logout", "login", "github/login", "github/poll", "github/join", "github/grant", "github/logout":
 		s.load.touch()
 	}
 	json.NewEncoder(w).Encode(out)

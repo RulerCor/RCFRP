@@ -285,13 +285,16 @@ namespace RCFRP
                 if(epoch!=serial)return false;
                 if(state==null||state.S("product")!="RCFRP"||state.Obj("current")==null)
                     throw new Notice("本机工作区未就绪。");
+                bool finishing=data!=null&&Account.S("Code")!=""&&state.Obj("account").S("Code")=="";
                 bool justJoined=data!=null&&!Me.B("Approved")&&state.Obj("account").Obj("Status").Obj("User").B("Approved");
                 data=state;
                 if(!Account.B("Admin")){adminData=null;if(page=="admin"){CloseDialog();page="account";}}
-                if(justJoined)Notify("组织已批准，登录成功");
+                if(justJoined)Notify("已接入 "+Account.S("Name")+"，身份已确认。");
+                else if(finishing&&Account.S("Error")!="")Notify(Account.S("Error"),true);
+                else if(finishing&&HasGitHub)Notify(Account.B("Stored")?"已保存 GitHub 登录，正在确认组织身份。":"已保存 GitHub 登录。接入组织时会自动识别账号。");
                 if(justJoined&&page=="account"&&!InDialog&&Nodes.Count>0&&!busy){
-                    page="apps";services=null;
-                    ScheduleDiscover();
+                    if(Special!=null){page="tunnels";selected=Special.S("ID");filter="";}
+                    else{page="apps";services=null;ScheduleDiscover();}
                 }
                 samples.Enqueue(Throughput());
                 while(samples.Count>48)samples.Dequeue();

@@ -95,6 +95,10 @@ func (s *Store) totals(u User) (User, error) {
 func (s *Store) active(key, id string) (User, Assignment, Limits, error) {
 	u, e := s.auth(key)
 	a, ok := s.db.Tunnels[id]
+	special := s.reservedFor(u)
+	if special != nil && id == special.ID {
+		a, ok = *special, true
+	}
 	if e != nil || !u.Entitled() || !ok || a.UserID != u.ID {
 		return User{}, Assignment{}, Limits{}, unavailable
 	}
@@ -102,6 +106,10 @@ func (s *Store) active(key, id string) (User, Assignment, Limits, error) {
 	if plan.Tunnels > 0 {
 		// When a plan shrinks, keep the oldest grants. Never delete saved profiles.
 		before := 0
+		// A configured reservation consumes one slot before optional grants.
+		if special != nil && a.ID != special.ID {
+			before++
+		}
 		for _, other := range s.db.Tunnels {
 			if other.UserID == a.UserID && (other.Created < a.Created || other.Created == a.Created && other.ID < a.ID) {
 				before++
@@ -146,7 +154,7 @@ func (s *Store) ticket(key string, q Ticket) (Permit, error) {
 		return Permit{}, full
 	}
 	for k, t := range s.tickets {
-		if t.ID == q.ID && t.Node == q.Node {
+		if t.ID == q.ID && t.Node == q.Node && (!IsOwnerJava(t.ID) || t.Session == key) {
 			delete(s.tickets, k)
 		}
 	}
@@ -174,7 +182,9 @@ func (s *Store) claim(node int, secret string) (allowance, error) {
 		return allowance{}, e
 	}
 	for _, l := range s.leases {
-		if l.ID == a.ID && l.Node == node {
+		// Two logged-in computers must never split a single public name
+		// between different backends, even when taking different nodes.
+		if l.ID == a.ID && (l.Node == node || IsOwnerJava(a.ID) && l.Session != g.Session) {
 			return allowance{}, errors.New("该入口已有在线设备")
 		}
 	}

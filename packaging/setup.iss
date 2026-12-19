@@ -48,7 +48,7 @@ ClickFinish=点击「完成」启动客户端。
 Name: startup; Description: "登录 Windows 时在托盘启动"
 Name: desktop; Description: "在桌面创建快捷方式"
 Name: associate; Description: "双击打开组织邀请、接入文件和多入口访问文件"
-Name: review; Description: "安装后预览同目录的组织邀请或接入文件，确认后加入"; Check: HasNetworkFile
+Name: review; Description: "记住同目录的组织邀请并预览，确认后才接入"; Check: HasNetworkFile
 [Registry]
 Root: HKCU; Subkey: "Software\Classes\.rcorg"; ValueType: string; ValueData: "RCFRP.Organization"; Tasks: associate; Flags: uninsdeletevalue uninsdeletekeyifempty
 Root: HKCU; Subkey: "Software\Classes\RCFRP.Organization"; ValueType: string; ValueData: "RCFRP 组织邀请"; Tasks: associate; Flags: uninsdeletekey
@@ -67,6 +67,8 @@ Source: "..\dist\RCFRP.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"
 Source: "..\NOTICE"; DestDir: "{app}"
 Source: "stop.cmd"; DestDir: "{app}"
+; Only a public login-service descriptor can become a suggestion on first use.
+Source: "{src}\organization.rcorg"; DestDir: "{app}"; Flags: external skipifsourcedoesntexist onlyifdoesntexist; Tasks: review
 [Icons]
 Name: "{userprograms}\RCFRP\RCFRP"; Filename: "{app}\RCFRP.exe"; WorkingDir: "{app}"; Parameters: "-open"
 Name: "{userdesktop}\RCFRP"; Filename: "{app}\RCFRP.exe"; WorkingDir: "{app}"; Parameters: "-open"; Tasks: desktop

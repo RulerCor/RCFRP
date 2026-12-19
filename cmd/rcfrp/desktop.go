@@ -38,7 +38,7 @@ func (r *router) shortcuts() (int, []shortcut) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	rows := []shortcut{}
-	for _, p := range r.book.Current.Items {
+	for _, p := range r.currentLocked().Items {
 		if p.Archived || !visibleIn(p, r.scopeLocked()) {
 			continue
 		}

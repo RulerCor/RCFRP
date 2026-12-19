@@ -26,9 +26,9 @@ go vet -tags noweb ./...
 
 ### 组织和 Java 协议验证 / Organization and Java wire tests
 
-默认测试会在回环上启动两个独立的组织节点。GitHub 登录使用本地替身，验证权限、配额、注销、跨设备和流量计量。`TestOrganizationJavaOneAddress` 同时发起 30 个模拟 Java 登录并校验双向数据。`RCFRP_TEST_OAUTH_CLIENT_ID` 可选填专用应用的公开 Client ID，仅用于测试设备码申请及等待授权。不会执行真人授权。
+默认测试会在回环上启动两个独立的组织节点。`TestGitHubThenJoin` 和 `TestRememberGitHubBeforeJoining` 覆盖独立身份、凭证重用、拒绝错误身份与撤销。`TestOwnerJavaFromHub` 在动态测试端口验证专属隧道。`TestResumeInterruptedDownload` 验证断点续传。GitHub 登录使用本地替身，验证权限、配额、注销、跨设备和流量计量。`TestOrganizationJavaOneAddress` 同时发起 30 个模拟 Java 登录并校验双向数据。`RCFRP_TEST_OAUTH_CLIENT_ID` 可选填专用应用的公开 Client ID，仅用于测试设备码申请及等待授权。不会执行真人授权。
 
-The default integration tests start two isolated organization nodes, use a fixture for GitHub and verify authorization, usage and revocation. An optional independent protocol check uses PrismarineJS on Node 24. It tests login, native transfer and keepalive for versions 766–775. This is a protocol check with synthetic traffic. Actual game capacity and mod compatibility require application-level tests. For an optional pending device grant, supply a public `RCFRP_TEST_OAUTH_CLIENT_ID`.
+The default integration tests start two isolated organization nodes, use a fixture for GitHub and verify saved credentials, cross-organization trust, authorization, reservations, usage and revocation. Download tests exercise interrupted transfers and untrusted checkpoints. An optional independent protocol check uses PrismarineJS on Node 24. It tests login, native transfer and keepalive for versions 766–775. This is a protocol check with synthetic traffic. Actual game capacity and mod compatibility require application-level tests. For an optional pending device grant, supply a public `RCFRP_TEST_OAUTH_CLIENT_ID`.
 
 ```sh
 npm install --prefix .local/java-compat --ignore-scripts minecraft-protocol@1.68.0 minecraft-data@3.120.0

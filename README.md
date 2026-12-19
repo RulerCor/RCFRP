@@ -9,12 +9,12 @@ Run a distributed relay network on your own Linux machines. Publishers sign in w
 ## 开始使用 / Start here
 
 1. **管理员**　在「账号与用量 → 搭建组织」创建独立部署包。按[组织部署指南](docs/organization.md)安装各节点。只向发布者分发 `organization.rcorg`。
-2. **发布者**　将邀请与 Windows x64 安装器放在同一目录，或直接把邀请拖进客户端。核对组织，在 GitHub 官方设备授权页确认。获批后从「本机服务」搜索进程或端口。Windows 需要 .NET Framework 4.8。
+2. **发布者**　将邀请与 Windows x64 安装器放在同一目录，或直接把邀请拖进客户端。核对组织后点「登录并接入」，或在「账号与用量」先登录 GitHub，稍后再接入。首次在 GitHub 官方页确认，Windows 加密保存登录凭证。接入信任同一登录服务的组织时自动识别数字身份。获批后从「本机服务」搜索进程或端口。Windows 需要 .NET Framework 4.8。
 3. **一键启用**　确认可以公开后再启用。快捷隧道默认接受所有来源，敏感服务请先点「配置」，限制来源并启用应用自身的认证与加密。应用未启动时也能预填端口并保存为暂停。关闭窗口后程序留在托盘。
 4. **访问者**　使用发布者复制的地址，在原应用里直接连接。组织登录仅用于管理网络和发布服务。请从其他网络实际验证目标应用。
 
 1. **Administrators** create an organization bundle, deploy the numbered nodes using the [organization guide](docs/organization.md), and distribute only `organization.rcorg` to publishers.
-2. **Publishers** put that invitation beside Windows x64 Setup or open it in the desktop client. Verify the organization and confirm the device login on GitHub. After approval, find your application by name or port. Windows requires .NET Framework 4.8.
+2. **Publishers** put that invitation beside Windows x64 Setup or open it in the desktop client. Verify the organization and choose sign in and join, or sign in first from the account page. Confirm on GitHub once. Windows protects the saved credential. Organizations trusting the same login service can then recognize your numeric ID. After approval, find your application by name or port. Windows requires .NET Framework 4.8.
 3. **Enable** a service when it is safe to expose. Quick publishing accepts all sources. For sensitive services configure an allowlist, authentication and encryption first. You can prefill a port and save a paused profile. Closing the window keeps the agent running.
 4. **Visitors** enter the shared address in their application. GitHub sign-in is for publishers and administrators. Verify the actual application from an external network.
 

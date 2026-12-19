@@ -17,7 +17,9 @@ namespace RCFRP
         internal bool Accepting=true;
         internal int Revision=5;
         internal Map Last;
-        internal bool Approved,Released;
+        internal bool Approved,Released,Remembered,Reserved,Running;
+        internal int Challenges;
+        const string SpecialId="java.00112233445566778899aabbccddeeff";
         internal AccountFixture(ICore real){source=real;}
         internal Map Preview()
         {
@@ -34,12 +36,12 @@ namespace RCFRP
             var pending=new{Role="member",Plan="standard",Login="demo-studio",ID=102,Approved=Approved};
             var other=new{Role="member",Plan="vip",Login="demo-player",ID=103,Approved=true,Used=2700000000L};
             var assignment=new{ID="example-tunnel-101",Protocol="tcp",UserID=101,Port=20360};
-            var status=new{User=me,Limits=Role=="owner"?owner:vip,Assigned=new[]{assignment},Revision=Revision,Next=20000};
-            var relays=new[]{1,2}.Select(i=>new{Number=i,Address="192.0.2."+(9+i)+":18443",Version="0.5.1",Seen=DateTimeOffset.UtcNow.ToUnixTimeSeconds()-3,
+            var status=new{OwnerJava=Reserved&&Role=="owner"?new{ID=SpecialId,Port=25565}:null,User=me,Limits=Role=="owner"?owner:vip,Assigned=new[]{assignment},Revision=Revision,Next=20000};
+            var relays=new[]{1,2}.Select(i=>new{Number=i,Address="192.0.2."+(9+i)+":18443",Version=Program.Version,Seen=DateTimeOffset.UtcNow.ToUnixTimeSeconds()-3,
                 Active=i==1?6:9,Traffic=1000000000L*(12+i),Listeners=1,Online=true,Accepting=i==1||Accepting}).ToArray();
             var view=new{Revision=Revision,Relays=relays,Plans=new{Standard=standard,VIP=vip,Owner=owner},Users=new object[]{me,pending,other},
                 Tunnels=new[]{assignment},Audit=new[]{new{Action="approve",At=DateTimeOffset.UtcNow.ToUnixTimeSeconds(),Actor=101,Target=103}}};
-            var account=new{Other=Role=="member"&&!Released?new object[]{assignment}:new object[0],Admin=Role=="owner"||Role=="admin",Name="示例工作室",Site=Preview().S("Site"),Status=status,
+            var account=new{GitHub=Remembered?new{Login="demo-host",ID=101,Site=Preview().S("Site"),Provider="示例工作室",Expires=DateTimeOffset.Now.AddDays(30).ToUnixTimeSeconds()}:null,Other=Role=="member"&&!Released?new object[]{assignment}:new object[0],Admin=Role=="owner"||Role=="admin",Name="示例工作室",Site=Preview().S("Site"),Status=status,
                 SignedIn=signed,Stored=signed,Code=Role=="device"?"DEMO-CODE":"",Expires=DateTimeOffset.UtcNow.ToUnixTimeSeconds()+800};
             return Json.Read(Json.Encode(new{view,account}));
         }
@@ -52,8 +54,10 @@ namespace RCFRP
                 {
                     case "release":Released=input.Obj("Release").S("ID")=="example-tunnel-101";return null;
                     case "members":return State().Obj("view");
-                    case "login":Role="device";return null;
-                    case "cancel":case "logout":Role="out";return null;
+                    case "github":Challenges++;Role="device";return null;
+                    case "login":if(Remembered){Role="owner";return null;}Challenges++;Role="device";return null;
+                    case "logout":Remembered=false;goto case "cancel";
+                    case "leave":case "cancel":Role="out";return null;
                     case "manage":
                         Last=input.Obj("Change");
                         if(Last.N("Revision")!=Revision)throw new Exception("stale admin form");
@@ -65,8 +69,30 @@ namespace RCFRP
                     default:throw new Exception("unexpected action");
                 }
             }
+            if(name=="change"&&Reserved&&Role=="owner")
+            {
+                var change=Json.Read(Json.Encode(body));
+                if(change.Obj("Item").S("ID")!=SpecialId)throw new Exception("owner profile");
+                Running=change.S("Action")=="start";
+                Revision++;
+                return null;
+            }
             object reply=await source.Call(name,body);
-            if(name=="status"&&Role!="")((Map)reply)["account"]=State().Obj("account");
+            if(name=="status"&&Role!="")
+            {
+                var state=(Map)reply;
+                state["account"]=State().Obj("account");
+                if(Role=="owner"&&Reserved)
+                {
+                    var edges=new[]{"192.0.2.10:25565","192.0.2.11:25565"};
+                    var p=new{ID=SpecialId,Scope="github-fixture-101",Mode="auto",Name="Minecraft Java · 专属",Port=25565,Enabled=Running,Edges=edges};
+                    var view=Json.Read(Json.Encode(new{current=new{Version=Revision,Items=new[]{p}},
+                        nodes=new[]{10,11}.Select(i=>new{managed=true,edge="192.0.2."+i,port=25565,assigned=SpecialId,
+                          player="rcfrp.192-0-2-"+i+".sslip.io",phase=Running?"running":"idle",ready=Running,sessions=Running?15:0}).ToArray()}));
+                    state["current"]=view.Obj("current");state["nodes"]=view.Value("nodes");
+                    state["ports"]=new Map{{"25565",true}};
+                }
+            }
             return reply;
         }
     }
@@ -90,6 +116,21 @@ namespace RCFRP
             await Click("dialog.submit");
             Require(Account.S("Code")=="DEMO-CODE"&&Copied=="DEMO-CODE","device UI");
             await Snap("29-device");
+            var code=Find<TextBox>(window,"oauth.code");
+            Require(code!=null&&code.IsReadOnly&&code.Text=="DEMO-CODE","selectable code");
+            ClipboardBusy=true;Copied=null;
+            int opens=DevicePageOpens;
+            await Click("oauth.open");
+            Require(DevicePageOpens==opens+1&&Copied==null&&!InDialog,"browser still launched if clipboard locked");
+            await Click("oauth.copy");
+            Require(Find<TextBox>(window,"oauth.code").SelectedText=="DEMO-CODE","manual code fallback");
+            await Snap("39-clipboard-busy",846,616);
+            BrowserBlocked=true;
+            await Click("oauth.open");
+            Require(Account.S("Code")=="DEMO-CODE"&&!InDialog,"manual entry survives both failures");
+            BrowserBlocked=false;ClipboardBusy=false;
+            await Click("oauth.copy");
+            Require(Copied=="DEMO-CODE","copy recovered");
             await Click("oauth.cancel");
             fixture.Role="member";
             await Refresh(true);
@@ -151,8 +192,37 @@ namespace RCFRP
             Require(page=="account"&&adminData==null,"rights revoked");
             await Click("account.logout");await Click("dialog.submit");
             Require(!Account.B("Stored")&&Find<Button>(window,"nav.admin")==null,"sign out");
-            fixture.Role="";
+            await Snap("40-account-provider");
+            int previous=fixture.Challenges;
+            await Click("oauth.login");
+            Require(fixture.Challenges==previous+1&&Account.S("Code")!="","sign in before enrollment");
+            fixture.Remembered=true;fixture.Role="out";
             await Refresh(true);
+            Require(HasGitHub&&!Account.B("Stored")&&Find<Button>(window,"nav.admin")==null,"remember identity without authority");
+            Require(feedback.Text.Contains("已保存 GitHub 登录")&&!feedback.Text.Contains("设备码"),"login replaces stale device prompt");
+            await Snap("36-github-saved");
+            fixture.Reserved=true;
+            await Click("account.connect");
+            Require(fixture.Challenges==previous+1&&page=="tunnels"&&Special!=null&&!Special.B("Enabled"),"one-click enrollment with no second challenge");
+            Require(Find<Button>(window,"edit")==null&&Find<Button>(window,"archive")==null,"locked profile");
+            Require(Find<Button>(window,"start")!=null&&Find<Button>(window,"special.toggle")!=null,"special and ordinary publishing controls");
+            await Snap("37-special");
+            await Click("special.toggle");
+            Require(Special.B("Enabled")&&Active(Special).Count==2,"activate two routes");
+            await Click("copy.rcfrp.192-0-2-10.sslip.io");
+            Require(Copied=="rcfrp.192-0-2-10.sslip.io","single address");
+            await Snap("38-special-enabled");
+            await Click("special.toggle");await Click("nav.account");
+            await Click("account.leave");await Click("dialog.submit");
+            Require(HasGitHub&&!Account.B("Stored")&&Special==null,"disconnect without logout");
+            await Review(fixture.Preview());
+            await Click("dialog.submit");
+            Require(fixture.Challenges==previous+1&&Special!=null,"join by invitation using saved identity");
+            await Click("nav.account");await Click("account.logout");await Click("dialog.submit");
+            Require(!HasGitHub&&!Account.B("Stored")&&Special==null,"logout clears both");
+            fixture.Reserved=false;fixture.Role="";
+            await Refresh(true);
+            Console.Error.WriteLine("Passed blocked clipboard, GitHub before joining, automatic recognition, owner-only activation, leave and full logout.");
             Console.Error.WriteLine("Passed Java server helper and single-address copy, OAuth view fixtures, permissions, approvals and deployment ZIP.");
         }
     }

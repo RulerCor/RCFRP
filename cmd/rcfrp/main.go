@@ -177,6 +177,10 @@ func (r *router) status(w http.ResponseWriter, q *http.Request) {
 	}
 	b := r.book
 	scope := r.scopeLocked()
+	var visible revision
+	if b != nil {
+		visible = r.currentLocked()
+	}
 	account := r.accountView()
 	events := slices.Clone(r.events)
 	archives := slices.Clone(r.archives)
@@ -209,7 +213,6 @@ func (r *router) status(w http.ResponseWriter, q *http.Request) {
 		if r.boot != "" {
 			result["boot"] = r.boot
 		}
-		visible := visibleRevision(b.Current, scope)
 		result["current"] = visible
 		result["certificates"] = r.certs.status(visible.Items)
 		history := make([]revision, 0, len(b.History))

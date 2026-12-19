@@ -229,7 +229,7 @@ func (u *updater) downloadLocked() {
 	epoch, release := u.epoch, u.release
 	go func() {
 		defer cancel()
-		b, err := u.feed.DownloadProgress(ctx, release, func(total int64) {
+		b, err := u.feed.DownloadCached(ctx, release, update.PartialFile, func(total int64) {
 			u.mu.Lock()
 			defer u.mu.Unlock()
 			if epoch == u.epoch {

@@ -74,10 +74,18 @@ func init() {
 	}
 	verify := &cobra.Command{Use: "verify", Args: cobra.NoArgs, Short: "Validate the node identity and service pool offline", RunE: func(cmd *cobra.Command, args []string) error {
 		cfg, e := load()
-		if e == nil {
-			fmt.Printf("OK, organization node %d of %d\n", cfg.Index+1, len(cfg.Network.Nodes))
+		if e != nil {
+			return e
 		}
-		return e
+		port, e := cfg.VerifyOptions()
+		if e != nil {
+			return e
+		}
+		fmt.Printf("OK, organization node %d of %d\n", cfg.Index+1, len(cfg.Network.Nodes))
+		if port != 0 {
+			fmt.Printf("Owner Java reservation configured for TCP %d\n", port)
+		}
+		return nil
 	}}
 	serve := &cobra.Command{Use: "serve", Args: cobra.NoArgs, Short: "Serve an organization control or relay node", RunE: func(cmd *cobra.Command, args []string) error {
 		cfg, e := load()
@@ -85,7 +93,7 @@ func init() {
 			return e
 		}
 		n := cfg.Network.Nodes[cfg.Index]
-		ln, e := net.Listen("tcp4", net.JoinHostPort("0.0.0.0", strconv.Itoa(n.Port)))
+		ln, e := net.Listen("tcp4", net.JoinHostPort(n.ListenHost(), strconv.Itoa(n.Port)))
 		if e != nil {
 			return e
 		}

@@ -150,7 +150,7 @@ namespace RCFRP
             if(Nodes.Count!=0)
             {
                 buttons.Children.Add(Right(Btn("新建隧道",NewProfile,"Button","add","new")));
-                buttons.Children.Add(Btn("一键启用",()=>Navigate("apps"),"Accent","bolt","start"));
+                buttons.Children.Add(Btn(Special==null?"一键启用":"添加其他服务",()=>Navigate("apps"),Special==null?"Accent":"Button","bolt","start"));
             }
             else if(saved.Count>0)buttons.Children.Add(Btn("导入文件",Browse,"Accent","import","start"));
             if(saved.Count==0)
@@ -160,9 +160,14 @@ namespace RCFRP
                     if(Account.B("Stored"))return Empty("查看组织分配的入口","账号尚未获得可用入口。查看加入申请、其他设备占用或本机登录状态。",
                         Flow(Btn("账号与用量",()=>Navigate("account"),"Accent","account","welcome.account")));
                     bool archived=Profiles.Any(p=>p.B("Archived"))||data.Rows("archives").Count>0;
-                    var start=Empty(archived?"取回网络或导入新文件":"接入你的第一个网络",
-                        "打开组织的 .rcorg 邀请并用 GitHub 登录，或导入已有的 .rcfrp。选择应用后即可启用。",
-                        Flow(Btn("打开组织邀请",Browse,"Accent","import","welcome.join"),
+                    string home=Account.S("Name");
+                    var login=home==""?Btn("登录 GitHub",()=>Navigate("account"),"Accent","arrow","welcome.github"):
+                        RunBtn(HasGitHub?"接入组织":"登录 GitHub",()=>StartLogin(null,!HasGitHub),"Accent","arrow","welcome.github");
+                    var start=Empty(HasGitHub?"已登录 @"+GitHub.S("Login"):archived?"取回网络或导入新文件":"接入你的第一个网络",
+                        home!=""?(HasGitHub?"接入时自动识别你的 GitHub 账号。":"登录后可以保存账号，稍后接入组织。")+"\n"+(HasGitHub?"组织   ":"登录服务   ")+home+"   /   "+Account.S("Site"):
+                        "先登录 GitHub 或打开组织邀请。已有独立网络可以直接导入 .rcfrp。",
+                        Flow(login,
+                        Btn("打开组织邀请",Browse,"Button","import","welcome.join"),
                         archived?Btn("前往存档",()=>Navigate("archive")):Btn("自建网络",OrganizationSetup,"Button",null,"welcome.create")));
                     var visit=Card(Columns("* a",Right(V(T("访问他人的服务",18,Ink,true),
                         Below(Help("普通地址直接填进应用。Minecraft 玩家无需安装客户端。仅专用 .rcroute 需要导入。"),7)),13),
@@ -269,27 +274,6 @@ namespace RCFRP
             return row;
         }
 
-        void CopyText(string value,Button button)
-        {
-            try
-            {
-#if DESKTOP_TESTS
-                Copied=value;
-#else
-                Clipboard.SetDataObject(value,true);
-#endif
-                Notify("已复制  "+value);
-                string original=button.Content as string;
-                if(original!=null)
-                {
-                    button.Content="已复制";
-                    var reset=new DispatcherTimer {Interval=TimeSpan.FromMilliseconds(1600)};
-                    reset.Tick+=delegate{button.Content=original;reset.Stop();};
-                    reset.Start();
-                }
-            }
-            catch(Exception){throw new Notice("剪贴板暂不可用，请稍后重试。");}
-        }
         Button CopyButton(string value,string label="复制",string style="Button")
         {
             Button b=null;
@@ -304,7 +288,11 @@ namespace RCFRP
             var detail=new StackPanel();
             bool enabled=p.B("Enabled"),visitor=Visitor(p),shared=p.S("Mode")=="balanced",game=p.S("Mode")=="auto";
             var header=T(p.S("Name"),20,Ink,true,true);
-            detail.Children.Add(Columns("* a",Right(header,6),Btn("编辑",()=>Edit(p),"Button",null,"edit")));
+            bool special=IsSpecial(p);
+            var primary=special?RunBtn(enabled?"暂停":"一键启用",async delegate{
+                await SaveChange(enabled?"stop":"start",new Map{{"ID",p.S("ID")}});
+            },enabled?"Button":"Accent","bolt","special.toggle"):Btn("编辑",()=>Edit(p),"Button",null,"edit");
+            detail.Children.Add(Columns("* a",Right(header,6),primary));
             detail.Children.Add(Below(Help(Mode(p)+"   /   "+(visitor?"本机访问":"转发到")+" "+Target(p)),9));
             if(!visitor)
             {
@@ -328,7 +316,7 @@ namespace RCFRP
             {
                 bool available=Active(p).Count>0;
                 detail.Children.Add(T(game?"发给玩家的服务器地址":shared?"客户端均衡入口":"访问地址",16,Ink,true));
-                if(!enabled)detail.Children.Add(Below(Help("隧道已暂停，打开右侧开关即可启用。"),8));
+                if(!enabled)detail.Children.Add(Below(Help(special?"已保留专属入口。请在开服电脑上启用，旧客户端需先退出。":"隧道已暂停，打开右侧开关即可启用。"),8));
                 else if(!HasIdentity(p))detail.Children.Add(Below(Note("本机发布证书不可用，请从备份恢复证书目录。",true)));
                 else if(!available)detail.Children.Add(Below(Note("正在申请入口。若持续失败，请检查中继是否启动、端口授权或其他客户端占用。",true)));
                 if(game)
@@ -343,7 +331,9 @@ namespace RCFRP
                             detail.Children.Add(Below(Note("首入口离线。这里显示的是备用地址，之前发出的地址暂时无法自动切换。",true),9));
                     }
                     detail.Children.Add(Below(Help("多人游戏中添加这一个地址即可。玩家无需安装 RCFRP。域名依赖 sslip.io。"),9));
-                    detail.Children.Add(Below(Help(Active(p).Count>1?"登录时自动分配入口。请确认 accepts-transfers=true 并在修改后重启游戏服。":"当前无法分流。至少需要两个已注册的入口。",Active(p).Count>1?Text:Orange),8));
+                    detail.Children.Add(Below(Help(!enabled&&special?"首次使用请检查服务端是否允许转移。已开启即可直接启用。":
+                        Active(p).Count>1?"登录时自动分配入口。请确认 accepts-transfers=true 并在修改后重启游戏服。":"当前无法分流。至少需要两个已注册的入口。",
+                        Active(p).Count>1||!enabled?Text:Orange),8));
                     detail.Children.Add(Below(Btn("检查服务器设置",MinecraftSettings,"Button",null,"mc.properties"),9));
                 }
                 else if(shared)detail.Children.Add(Below(Help("请把访问文件发给使用者。对方用 RCFRP 打开，再把应用连到本机地址。"),9));
@@ -400,7 +390,8 @@ namespace RCFRP
                 detail.Children.Add(Below(stats,5));
             }
             detail.Children.Add(Gap(Rule(),0,17,0,10));
-            detail.Children.Add(Flow(visitor?null:Btn("导出配置",()=>Export(p),"Quiet",null,"export"),
+            if(special)detail.Children.Add(Help("专属隧道随账号接入，仅在当前设备启用。暂停后入口仍为你保留。"));
+            else detail.Children.Add(Flow(visitor?null:Btn("导出配置",()=>Export(p),"Quiet",null,"export"),
                 Btn("归档",()=>Confirm("归档隧道","「"+p.S("Name")+"」将暂停接受新连接。配置移入存档，可随时取回。","归档",
                     async ()=>{await SaveChange("archive",new Map{{"ID",p.S("ID")}});}),"Quiet","archive","archive")));
             var frame=Card(detail,narrow?18:20);

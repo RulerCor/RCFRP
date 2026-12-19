@@ -226,7 +226,7 @@ func updateLinux(ctx context.Context, scheduled, apply, status bool, required st
 		}
 		return errInUse
 	}
-	archive, e := feed.Download(ctx, rel)
+	archive, e := feed.DownloadCached(ctx, rel, filepath.Join(r.dir, update.PartialFile), nil)
 	if e != nil {
 		return e
 	}

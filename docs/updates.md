@@ -29,9 +29,9 @@ Open Settings and updates and choose an install policy and channel. The first sc
 
 ## 组织更新镜像 / Organization mirrors
 
-v0.3.1 起，大于 512 KiB 的安装包优先分段下载，同时最多使用 3 路请求。传输中断会在本次任务内重试，普通静态服务器也可直接返回完整文件。每包最多下载 6 分钟，连续 35 秒没有进展时中止该请求。取消后重新检查会重新下载。官方源在下载页不可用时可通过 GitHub 官方 API 取回发行文件。自定义更新源不会自动切回官方源。
+v0.3.1 起，大于 512 KiB 的安装包优先分段下载，同时最多使用 3 路请求。传输中断会在本次任务内重试，普通静态服务器也可直接返回完整文件。每包最多下载 6 分钟，连续 35 秒没有进展时中止该请求。v0.6.0 起，中断或取消后，下一次更新重新获取清单和首段。支持分段的更新源可复用同一大小与摘要对应的已完成后续分段。缓存 `.rcfrp-download.partial` 只存公开包数据和校验信息，成功或整包摘要不符时清除。停机后可手动删除缓存。程序始终要求有效的签名清单、完整大小及 SHA-256。官方源在下载页不可用时可通过 GitHub 官方 API 取回发行文件。自定义更新源不会自动切回官方源。
 
-From v0.3.1, archives over 512 KiB use up to three simultaneous range requests. Transient failures retry during the current transfer. A static server can return the entire archive. Each package has a six-minute budget and each request a 35-second stall limit. Cancelling and checking again starts over. The public feed can use GitHub's release API if the download endpoint is unavailable. Custom mirrors never fall back to the public feed.
+From v0.3.1, archives over 512 KiB use up to three simultaneous range requests. Transient failures retry during the current transfer. A static server can return the entire archive. Each package has a six-minute budget and each request a 35-second stall limit. From v0.6.0, a retry fetches fresh metadata and the first range. Completed later ranges in `.rcfrp-download.partial` can be reused if the signed size and digest match. The cache contains only public package data and checksums and may be deleted while stopped. Successful verification or a final hash mismatch clears it. Installation always requires a valid manifest signature, length and full SHA-256. The public feed can use GitHub's release API if the download endpoint is unavailable. Custom mirrors never fall back to the public feed.
 
 管理员在可信源码目录执行下列任一命令。目标 `stable` 目录必须尚未存在。第一条同步官方稳定版，第二条从已下载的正式发行文件离线生成。无需签名私钥。
 
@@ -65,7 +65,7 @@ systemctl list-timers rcfrp-org-18443-update.timer
 journalctl -u rcfrp-org-18443-update.service -n 40
 ```
 
-在已配置 SSH 别名和可信主机密钥的管理机上，可按从节点在前、主节点在后的顺序执行 `sh scripts/rollout.sh --organization v0.5.1 18443 follower primary`。替换版本、端口和主机别名。脚本先检查所有节点，再依次安装，遇错即停。
+在已配置 SSH 别名和可信主机密钥的管理机上，可按从节点在前、主节点在后的顺序执行 `sh scripts/rollout.sh --organization v0.6.0 18443 follower primary`。替换版本、端口和主机别名。脚本先检查所有节点，再依次安装，遇错即停。
 
 Use `--organization` for a managed rollout with trusted SSH host aliases. Specify followers first and the primary last. The script checks all nodes before installing and stops at the first error.
 
@@ -100,8 +100,8 @@ systemctl enable --now rcfrp-17443-update.timer
 For managed installations, use preconfigured SSH aliases with verified host keys and narrowly scoped noninteractive sudo. The script in the Linux package first checks the requested signed tag on every node and then applies it sequentially. A busy node, version mismatch or failure stops the rollout. Earlier successful nodes keep their versions.
 
 ```sh
-sh scripts/rollout.sh v0.5.1 17443 node-a node-b
-sh scripts/rollout.sh --organization v0.5.1 18443 relay-b hub-a
+sh scripts/rollout.sh v0.6.0 17443 node-a node-b
+sh scripts/rollout.sh --organization v0.6.0 18443 relay-b hub-a
 ```
 
 ## 校验与恢复 / Validation and recovery

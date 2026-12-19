@@ -26,6 +26,7 @@ server.properties.*
 *.previous
 rcfrp-update*.json
 .rcfrp-update*/
+.rcfrp-download.partial
 .rcfrp-certificates/
 .rcfrp-inbox/
 .rcfrp-desktop/
@@ -33,6 +34,7 @@ rcfrp-update*.json
 *.rcorg
 node.json
 organization.json
+github-logins.json
 .rcfrp-account/
 traffic/
 *.syso

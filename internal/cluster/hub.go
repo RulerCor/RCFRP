@@ -29,6 +29,7 @@ type RelayView struct {
 	relayReport
 }
 type Summary struct {
+	OwnerJavaPort int `json:",omitempty"`
 	Role          string
 	Connected     bool
 	Online, Total int
@@ -114,6 +115,9 @@ func (s *Server) Summary() Summary {
 			v.Online = 1
 		}
 		return v
+	}
+	if s.hub.ownerJava != nil {
+		v.OwnerJavaPort = s.hub.ownerJava.Port
 	}
 	for _, n := range s.relayViews() {
 		if n.Online {

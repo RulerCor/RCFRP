@@ -37,6 +37,15 @@ type Node struct {
 }
 
 func (n Node) Address() string { return net.JoinHostPort(n.Host, strconv.Itoa(n.Port)) }
+
+// ListenHost keeps isolated installations on the declared loopback address.
+// A public cloud address can be mapped to a private interface by the host.
+func (n Node) ListenHost() string {
+	if net.ParseIP(n.Host).IsLoopback() {
+		return n.Host
+	}
+	return "0.0.0.0"
+}
 func (n Node) TLS() (*tls.Config, error) {
 	b, e := base64.StdEncoding.DecodeString(n.Certificate)
 	if e != nil {
@@ -140,12 +149,13 @@ type Assignment struct {
 	Created              int64
 }
 type Status struct {
-	User     User
-	Limits   Limits
-	Assigned []Assignment
-	Next     int
-	Revision int64
-	Nodes    int
+	OwnerJava *Assignment `json:",omitempty"`
+	User      User
+	Limits    Limits
+	Assigned  []Assignment
+	Next      int
+	Revision  int64
+	Nodes     int
 }
 type Audit struct {
 	At, Actor, Target int64
@@ -193,6 +203,7 @@ type Code struct {
 	Interval, Seconds int
 }
 type SignIn struct {
+	Expires int64 `json:",omitempty"`
 	Pending bool
 	Session string
 	User    User

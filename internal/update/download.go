@@ -189,6 +189,12 @@ func (p *packageTransfer) fetch(ctx context.Context, client *http.Client, part i
 }
 
 func (f Feed) DownloadProgress(ctx context.Context, r Release, report func(int64)) ([]byte, error) {
+	return f.DownloadCached(ctx, r, "", report)
+}
+
+// DownloadCached resumes completed ranges after an interrupted attempt.
+// Passing an empty path keeps transfers memory-only.
+func (f Feed) DownloadCached(ctx context.Context, r Release, path string, report func(int64)) ([]byte, error) {
 	if r.Asset.Bytes <= 0 || r.Asset.Bytes > limit {
 		return nil, errors.New("安装包大小无效")
 	}
@@ -216,13 +222,17 @@ func (f Feed) DownloadProgress(ctx context.Context, r Release, report func(int64
 	if err != nil {
 		return nil, err
 	}
+	cache := newCheckpoint(path, r.Asset, parts)
 	if !full {
+		cache.restore(&dl)
 		// Reserve disjoint slices up front. A request never touches another
 		// worker's bytes. The first error cancels all remaining requests.
 		workers := min(maxWorkers, parts-1)
 		queue := make(chan int, parts-1)
 		for part := 1; part < parts; part++ {
-			queue <- part
+			if !cache.done[part] {
+				queue <- part
+			}
 		}
 		close(queue)
 		var wg sync.WaitGroup
@@ -241,17 +251,21 @@ func (f Feed) DownloadProgress(ctx context.Context, r Release, report func(int64
 						once.Do(func() { err = e; cancel() })
 						return
 					}
+					cache.done[part] = true
 				}
 			})
 		}
 		wg.Wait()
 		if err != nil {
+			cache.store(dl.buf)
 			return nil, err
 		}
 	}
 	if ctx.Err() != nil {
+		cache.store(dl.buf)
 		return nil, ctx.Err()
 	}
+	cache.store(nil)
 	// Trust only the complete signed digest, regardless of transport or order.
 	if err = r.Verify(dl.buf); err != nil {
 		return nil, err

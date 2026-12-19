@@ -91,11 +91,13 @@ namespace RCFRP
         void Type(string id,string text){Control<TextBox>(id).Text=text;}
         async Task Registered(Map p)
         {
+            int expected=p.Values("Edges").Length;
+            Require(expected>0,"tunnel has selected routes");
             for(int i=0;i<165;i++)
             {
                 await Task.Delay(100);
                 await Refresh(false);
-                if(Active(p).Count==2)return;
+                if(Active(p).Count==expected)return;
             }
             throw new Exception("Relays did not register");
         }
@@ -167,6 +169,7 @@ namespace RCFRP
             Require(page=="tunnels"&&Profiles.Count==1&&Selected.S("Mode")=="balanced","one-click publish");
             await Registered(Selected);
             await Click("edit");
+            Control<Expander>("editor.advanced").IsExpanded=true;
             Type("editor.name","协作服务");
             Type("editor.allow","not-an-ip");
             await Click("dialog.submit");
@@ -296,6 +299,10 @@ namespace RCFRP
             await Click("toggle."+id);
             await Click("start");
             await Click("manual");
+            Require(!Control<Button>("dialog.submit").IsEnabled,"select nodes before configuring");
+            await Snap("41-node-picker");
+            await Click("edge."+Endpoint(Nodes[0]));
+            Require(Control<Button>("editor.change-nodes").IsVisible&&Control<TextBox>("editor.name").IsVisible,"node summary and basic form");
             Type("editor.name","开发站点");
             Type("editor.port",spare);
             Control<ComboBox>("editor.mode").SelectedIndex=3;
@@ -307,6 +314,7 @@ namespace RCFRP
             Require(InDialog&&errorText.Text.Contains("证书"),"explicit automatic certificate consent");
             await Click("dialog.cancel");
             await Click("manual");
+            await Click("edge."+Endpoint(Nodes[0]));
             Type("editor.name","语音");
             Type("editor.port",spare);
             Control<ComboBox>("editor.mode").SelectedIndex=2;

@@ -74,6 +74,16 @@ func readLogin() (savedLogin, error) {
 			v.GitHub = nil
 		}
 	}
+	if official := officialNetwork(); official != nil {
+		if v.Network.SameIssuer(*official) {
+			v.Network = *official
+		}
+		if !v.GitHub.valid() || !v.GitHub.Provider.SameIssuer(*official) {
+			v.GitHub = nil
+			v.Session = ""
+			v.ID = 0
+		}
+	}
 	return v, nil
 }
 func (r *router) loadAccount() {
@@ -111,7 +121,7 @@ func (r *router) watchAccount(ctx context.Context) {
 func (r *router) accountView() any {
 	a := r.org
 	if a == nil {
-		return map[string]any{"Error": r.accountError}
+		return map[string]any{"Error": r.accountError, "UnifiedLogin": officialInvitation != ""}
 	}
 	var elsewhere []cluster.Assignment
 	if r.book != nil {
@@ -121,9 +131,19 @@ func (r *router) accountView() any {
 			}
 		}
 	}
-	return map[string]any{"GitHub": a.githubView(), "Other": elsewhere, "Name": a.Network.Name, "Site": a.Network.ID(), "Code": a.code.Code, "Expires": a.expires.Unix(), "Status": a.status,
+	return map[string]any{"GitHub": a.githubView(), "Other": elsewhere, "Name": a.Network.Name, "UnifiedLogin": officialInvitation != "", "Site": a.Network.ID(), "Code": a.code.Code, "Expires": a.expires.Unix(), "Status": a.status,
 		"Error": a.lastError, "SignedIn": a.Session != "" && a.status.User.ID == a.ID && a.lastError == "",
 		"Stored": a.Session != "", "Admin": a.Session != "" && a.status.User.Entitled() && a.status.User.Manager()}
+}
+
+// The published client uses its pinned account authority for new activity.
+// Pausing and archiving remain available without a valid local credential.
+func (r *router) canPublishLocked() bool {
+	if officialInvitation == "" {
+		return true
+	}
+	official := officialNetwork()
+	return official != nil && r.org != nil && r.org.GitHub.valid() && r.org.GitHub.Provider.SameIssuer(*official)
 }
 func (r *router) refreshOrg(ctx context.Context) error {
 	r.mu.Lock()
@@ -132,9 +152,9 @@ func (r *router) refreshOrg(ctx context.Context) error {
 		r.mu.Unlock()
 		return nil
 	}
-	session := a.Session
+	session, device := a.Session, a.Device
 	r.mu.Unlock()
-	v, e := a.client.Account(ctx, session)
+	v, e := a.client.AccountDevice(ctx, session, device)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.org != a || a.Session != session || r.draining || r.changing {
@@ -193,6 +213,14 @@ func (r *router) orgAction(ctx context.Context, in orgRequest) (any, error) {
 		}
 		return nil, nil
 	case "bundle":
+		if officialInvitation != "" {
+			n := officialNetwork()
+			if n == nil {
+				return nil, errors.New("统一 GitHub 登录服务不可用，请更新 RCFRP")
+			}
+			in.Setup.Issuer = n
+			in.Setup.ClientID = ""
+		}
 		return cluster.Bundle(in.Setup)
 	}
 	r.mu.Lock()

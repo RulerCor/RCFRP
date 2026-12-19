@@ -111,7 +111,12 @@ func (c *Client) Logout(ctx context.Context, k string) error {
 	return c.call(ctx, k, "logout", struct{}{}, nil)
 }
 func (c *Client) Account(ctx context.Context, k string) (v Status, e error) {
-	e = c.call(ctx, k, "account", struct{}{}, &v)
+	return c.AccountDevice(ctx, k, "")
+}
+func (c *Client) AccountDevice(ctx context.Context, k, device string) (v Status, e error) {
+	e = c.call(ctx, k, "account", struct {
+		Device string `json:",omitempty"`
+	}{device}, &v)
 	return
 }
 func (c *Client) Sync(ctx context.Context, k string, in Sync) (v Status, e error) {
@@ -286,6 +291,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 	}
 	var out any
 	if action == "login" || action == "github/login" {
+		if s.issuer != nil {
+			http.Error(w, "请通过统一 GitHub 登录服务验证身份", http.StatusForbidden)
+			return
+		}
 		if !s.allow(q.RemoteAddr) {
 			http.Error(w, "slow down", 429)
 			return
@@ -297,16 +306,36 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 		key := hash(secret)
 		switch action {
 		case "poll":
-			out, err = s.devices.poll(q.Context(), secret, s.hub)
+			if s.issuer == nil {
+				out, err = s.devices.poll(q.Context(), secret, s.hub)
+			} else {
+				err = denied
+			}
 		case "github/poll":
-			out, err = s.devices.exchange(q.Context(), secret, true, s.identity.issue)
+			if s.issuer == nil {
+				out, err = s.devices.exchange(q.Context(), secret, true, s.identity.issue)
+			} else {
+				err = denied
+			}
 		case "github/cancel":
 			err = s.devices.cancelPersonal(secret)
 		case "github/me":
 			out, err = s.identity.me(key)
 		case "github/logout":
 			err = s.identity.logout(key)
-		case "github/grant", "github/redeem", "github/join":
+		case "github/join":
+			var in joinRequest
+			if err = Decode(raw, &in); err == nil {
+				if !fingerprint.MatchString(in.Fingerprint) || in.Device != "" && !validID.MatchString(in.Device) {
+					err = denied
+				} else if !s.allow(q.RemoteAddr) {
+					http.Error(w, "slow down", 429)
+					return
+				} else {
+					out, err = s.join(q.Context(), secret, in.Fingerprint, in.Device)
+				}
+			}
+		case "github/grant", "github/redeem":
 			var p party
 			if err = Decode(raw, &p); err == nil {
 				if !fingerprint.MatchString(p.Fingerprint) {
@@ -318,16 +347,13 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 					out, err = s.identity.grant(key, p.Fingerprint)
 				case "github/redeem":
 					out, err = s.identity.redeem(key, p.Fingerprint)
-				case "github/join":
-					if !s.allow(q.RemoteAddr) {
-						http.Error(w, "slow down", 429)
-						return
-					}
-					out, err = s.join(q.Context(), secret, p.Fingerprint)
 				}
 			}
 		case "account":
-			out, err = s.hub.account(key)
+			var in struct{ Device string }
+			if err = Decode(raw, &in); err == nil {
+				out, err = s.hub.accountDevice(key, in.Device)
+			}
 		case "members":
 			var v AdminView
 			v, err = s.hub.admin(key)
@@ -386,6 +412,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 	switch action {
 	case "manage", "sync", "logout", "login", "github/login", "github/poll", "github/join", "github/grant", "github/logout":
 		s.load.touch()
+	}
+	if v, ok := out.(Status); ok {
+		v.Relays = s.relayViews()
+		out = v
 	}
 	json.NewEncoder(w).Encode(out)
 }

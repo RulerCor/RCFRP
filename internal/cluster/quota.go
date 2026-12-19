@@ -102,6 +102,9 @@ func (s *Store) active(key, id string) (User, Assignment, Limits, error) {
 	if e != nil || !u.Entitled() || !ok || a.UserID != u.ID {
 		return User{}, Assignment{}, Limits{}, unavailable
 	}
+	if device := s.db.Sessions[key].Device; !IsOwnerJava(a.ID) && device != "" && a.Device != "" && device != a.Device {
+		return User{}, Assignment{}, Limits{}, unavailable
+	}
 	plan := s.db.Plans.For(u)
 	if plan.Tunnels > 0 {
 		// When a plan shrinks, keep the oldest grants. Never delete saved profiles.
@@ -120,6 +123,15 @@ func (s *Store) active(key, id string) (User, Assignment, Limits, error) {
 		}
 	}
 	return u, a, plan, nil
+}
+
+func (a Assignment) allowsNode(node int, plan Limits) bool {
+	mask := a.NodeMask
+	if mask != 0 && plan.Tunnels == 1 && !IsOwnerJava(a.ID) {
+		// A downgrade keeps the lowest selected node of an existing assignment.
+		mask &= -mask
+	}
+	return mask == 0 || mask&(uint64(1)<<node) != 0
 }
 func (s *Store) purge(now time.Time) {
 	for k, t := range s.tickets {
@@ -142,8 +154,8 @@ func (s *Store) ticket(key string, q Ticket) (Permit, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.purge(s.clock())
-	u, _, plan, e := s.active(key, q.ID)
-	if e != nil || q.Node < 0 || q.Node >= s.nodes || s.db.Paused[q.Node] || len(s.tickets) >= 65536 {
+	u, a, plan, e := s.active(key, q.ID)
+	if e != nil || q.Node < 0 || q.Node >= s.nodes || !a.allowsNode(q.Node, plan) || s.db.Paused[q.Node] || len(s.tickets) >= 65536 {
 		return Permit{}, unavailable
 	}
 	v, e := s.totals(u)
@@ -174,7 +186,10 @@ func (s *Store) claim(node int, secret string) (allowance, error) {
 	}
 	delete(s.tickets, k)
 	u, a, plan, e := s.active(g.Session, g.ID)
-	if e != nil {
+	if e != nil || !a.allowsNode(node, plan) {
+		if e == nil {
+			e = unavailable
+		}
 		return allowance{}, e
 	}
 	m, e := s.loadMeter(u.ID)
@@ -184,7 +199,9 @@ func (s *Store) claim(node int, secret string) (allowance, error) {
 	for _, l := range s.leases {
 		// Two logged-in computers must never split a single public name
 		// between different backends, even when taking different nodes.
-		if l.ID == a.ID && (l.Node == node || IsOwnerJava(a.ID) && l.Session != g.Session) {
+		// Legacy grants have no node mask. A one-tunnel plan can still use
+		// its saved secondary node, with just one active lease at a time.
+		if l.ID == a.ID && (l.Node == node || IsOwnerJava(a.ID) && l.Session != g.Session || plan.Tunnels == 1 && !IsOwnerJava(a.ID)) {
 			return allowance{}, errors.New("该入口已有在线设备")
 		}
 	}
@@ -216,7 +233,7 @@ func (s *Store) quota(node int, q credit) (allowance, error) {
 	l.Active = q.Active
 	l.Reported = q.Used
 	_, a, p, authErr := s.active(l.Session, l.ID)
-	if q.Close || authErr != nil || a != l.Binding || l.Allowance != p || l.Month != m.month {
+	if q.Close || authErr != nil || !a.allowsNode(node, p) || a != l.Binding || l.Allowance != p || l.Month != m.month {
 		delete(s.leases, key)
 		if l.Month == m.month {
 			m.debit -= l.Issued - l.Reported

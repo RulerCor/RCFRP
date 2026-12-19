@@ -156,11 +156,11 @@ namespace RCFRP
                     if(Account.B("Stored"))return Empty("查看组织分配的入口","账号尚未获得可用入口。查看加入申请、其他设备占用或本机登录状态。",
                         Flow(Btn("账号与用量",()=>Navigate("account"),"Accent","account","welcome.account")));
                     bool archived=Profiles.Any(p=>p.B("Archived"))||data.Rows("archives").Count>0;
-                    string home=Account.S("Name");
-                    var login=home==""?Btn("登录 GitHub",()=>Navigate("account"),"Accent","arrow","welcome.github"):
+                    string home=OrganizationLabel(Account.S("Name"));
+                    var login=home==""&&!UnifiedLogin?Btn("登录 GitHub",()=>Navigate("account"),"Accent","arrow","welcome.github"):
                         RunBtn(HasGitHub?"接入组织":"登录 GitHub",()=>StartLogin(null,!HasGitHub),"Accent","arrow","welcome.github");
                     var start=Empty(HasGitHub?"已登录 @"+GitHub.S("Login"):archived?"取回网络或导入新文件":"接入你的第一个网络",
-                        home!=""?(HasGitHub?"接入时自动识别你的 GitHub 账号。":"登录后可以保存账号，稍后接入组织。")+"\n"+(HasGitHub?"组织   ":"登录服务   ")+home+"   /   "+Account.S("Site"):
+                        UnifiedLogin?"登录后可连接 Hub，客户端会自动识别你的 GitHub 账号。":home!=""?(HasGitHub?"接入时自动识别你的 GitHub 账号。":"登录后可以保存账号，稍后接入组织。")+"\n"+(HasGitHub?"组织   ":"登录服务   ")+home+"   /   "+Account.S("Site"):
                         "先登录 GitHub 或打开组织邀请。已有独立网络可以直接导入 .rcfrp。",
                         Flow(login,
                         Btn("打开组织邀请",Browse,"Button","import","welcome.join"),
@@ -219,7 +219,7 @@ namespace RCFRP
         {
             var groups=Nodes.GroupBy(n=>n.S("group")).ToList();
             var first=Nodes[0];
-            string name=groups.Count>1?groups.Count+" 个网络":first.S("org");
+            string name=groups.Count>1?groups.Count+" 个网络":OrganizationLabel(first.S("org"));
             if(name=="")name=first.B("managed")?"组织网络":"独立网络";
             int relays=Nodes.Select(n=>n.S("edge")).Distinct().Count();
             var label=T(name+"   ·   "+relays+" 台中继",15,Ink,true);
@@ -383,7 +383,7 @@ namespace RCFRP
                     else
                     {
                         var now=Node(key);
-                        string title=now.S("org");
+                        string title=String.Equals(now.S("org"),"RCFRP OFFICIAL",StringComparison.OrdinalIgnoreCase)?"":now.S("org");
                         stats.Foreground=ready?Green:n==null?Red:Text;
                         stats.Text=(ready?"已注册   "+now.N(UDP(p)?"udpSessions":"sessions")+" 会话   "+Rate(now.D(UDP(p)?"udpMbps":"Mbps"))+" Mbps":
                             !enabled?"暂停":n==null?"入口不可用":now.S(UDP(p)?"udpPhase":"phase")=="error"?"注册失败":"注册中")+

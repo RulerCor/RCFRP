@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"math/bits"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,7 +17,10 @@ import (
 	"github.com/RulerCor/RCFRP/internal/update"
 )
 
-type login struct{ ID, Expires int64 }
+type login struct {
+	ID, Expires int64
+	Device      string `json:",omitempty"`
+}
 type database struct {
 	Paused      map[int]bool `json:",omitempty"`
 	Schema      int
@@ -91,7 +95,7 @@ func Open(path string, owner int64, ports []int, nodes int) (*Store, error) {
 		}
 		seen := map[int]bool{}
 		for k, t := range d.Tunnels {
-			if t.ID != k || !validID.MatchString(k) || seen[t.Port] || !slices.Contains(ports, t.Port) || d.Users[t.UserID].ID == 0 || !validID.MatchString(t.Device) || (t.Protocol != "tcp" && t.Protocol != "udp") {
+			if t.ID != k || !validID.MatchString(k) || seen[t.Port] || !slices.Contains(ports, t.Port) || d.Users[t.UserID].ID == 0 || !validID.MatchString(t.Device) || t.NodeMask>>nodes != 0 || (t.Protocol != "tcp" && t.Protocol != "udp") {
 				return nil, errors.New("invalid tunnel assignment or pool")
 			}
 			seen[t.Port] = true
@@ -127,7 +131,11 @@ func (s *Store) log(d *database, actor, target int64, action string) {
 	}
 }
 func (s *Store) login(id int64, name string) (SignIn, error) {
-	if id < 1 || !validLogin.MatchString(name) {
+	return s.loginDevice(id, name, "")
+}
+
+func (s *Store) loginDevice(id int64, name, device string) (SignIn, error) {
+	if id < 1 || !validLogin.MatchString(name) || device != "" && !validID.MatchString(device) {
 		return SignIn{}, denied
 	}
 	s.mu.Lock()
@@ -153,7 +161,7 @@ func (s *Store) login(id int64, name string) (SignIn, error) {
 	now := s.clock().Unix()
 	count := 0
 	for k, l := range d.Sessions {
-		if l.Expires <= now {
+		if l.Expires <= now || device != "" && l.ID == id && l.Device == device {
 			delete(d.Sessions, k)
 		} else if l.ID == id {
 			count++
@@ -172,7 +180,7 @@ func (s *Store) login(id int64, name string) (SignIn, error) {
 		count--
 	}
 	value := token()
-	d.Sessions[hash(value)] = login{id, now + 30*24*3600}
+	d.Sessions[hash(value)] = login{ID: id, Expires: now + 30*24*3600, Device: device}
 	if err := s.save(d); err != nil {
 		return SignIn{}, err
 	}
@@ -228,11 +236,30 @@ func (s *Store) status(u User) (Status, error) {
 	return v, nil
 }
 func (s *Store) account(key string) (Status, error) {
+	return s.accountDevice(key, "")
+}
+func (s *Store) accountDevice(key, device string) (Status, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	u, e := s.auth(key)
 	if e != nil {
 		return Status{}, e
+	}
+	if device != "" {
+		record := s.db.Sessions[key]
+		if !validID.MatchString(device) || record.Device != "" && record.Device != device {
+			return Status{}, denied
+		}
+		if record.Device == "" {
+			// Existing signed-in installations acquire a device binding without
+			// exchanging OAuth credentials again or resetting their tunnels.
+			d := s.copy()
+			record.Device = device
+			d.Sessions[key] = record
+			if e = s.save(d); e != nil {
+				return Status{}, e
+			}
+		}
 	}
 	return s.status(u)
 }
@@ -242,6 +269,9 @@ func (s *Store) reconcile(key string, q Sync) (Status, error) {
 	u, e := s.auth(key)
 	if e != nil {
 		return Status{}, e
+	}
+	if device := s.db.Sessions[key].Device; device != "" && device != q.Device {
+		return Status{}, forbidden
 	}
 	if !validID.MatchString(q.Device) || len(q.Tunnels) > 256 || !u.Entitled() {
 		return Status{}, unavailable
@@ -276,6 +306,14 @@ func (s *Store) reconcile(key string, q Sync) (Status, error) {
 		}
 	}
 	for _, b := range q.Tunnels {
+		old, exists := s.db.Tunnels[b.ID]
+		if b.NodeMask>>s.nodes != 0 {
+			return Status{}, unavailable
+		}
+		if limits.Tunnels == 1 && bits.OnesCount64(b.NodeMask) > 1 &&
+			(!exists || old.UserID != u.ID || old.Device != q.Device || old.NodeMask != b.NodeMask) {
+			return Status{}, errors.New("当前套餐仅支持单节点，请选择一个节点")
+		}
 		if existing[b.Port] || !slices.Contains(s.ports, b.Port) {
 			return Status{}, errors.New("入口已被占用或不在组织的端口池，请刷新后重选")
 		}
@@ -289,7 +327,7 @@ func (s *Store) reconcile(key string, q Sync) (Status, error) {
 		if a, ok := s.db.Tunnels[b.ID]; ok && a.Protocol == b.Protocol && a.Port == b.Port {
 			created = a.Created
 		}
-		d.Tunnels[b.ID] = Assignment{ID: b.ID, Protocol: b.Protocol, Device: q.Device, UserID: u.ID, Port: b.Port, Created: created}
+		d.Tunnels[b.ID] = Assignment{ID: b.ID, Protocol: b.Protocol, Device: q.Device, UserID: u.ID, Port: b.Port, Created: created, NodeMask: b.NodeMask}
 		existing[b.Port] = true
 	}
 	if !maps.Equal(d.Tunnels, s.db.Tunnels) {

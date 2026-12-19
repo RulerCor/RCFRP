@@ -70,3 +70,14 @@ function Test-RCFRPReleaseIndex {
         if($file.Name -ne 'SHA256SUMS.txt' -and !$seen[$file.Name]){throw 'Unindexed release file'}
     }
 }
+function Get-RCFRPClientLinkFlags([string]$OfficialInvite) {
+    $flags='-s -w'
+    if($OfficialInvite){
+        $file=(Resolve-Path -LiteralPath $OfficialInvite).Path
+        $invite=Get-Content -LiteralPath $file -Raw -Encoding utf8 | ConvertFrom-Json
+        if($invite.Schema -ne 1 -or !$invite.Nodes.Count){throw 'Expected the public identity invitation'}
+        $raw=[IO.File]::ReadAllBytes($file)
+        $flags+=" -X main.officialInvitation=$([Convert]::ToBase64String($raw))"
+    }
+    return $flags
+}

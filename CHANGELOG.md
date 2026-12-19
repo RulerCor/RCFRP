@@ -1,3 +1,19 @@
+# RCFRP v0.7.0
+
+## 选节点后填写隧道配置
+
+- 新建时先选单节点或多节点。选完后可以在顶部核对节点和公网端口，点击「更换节点」可保留已填内容。来源限制与 PROXY protocol 收在「高级设置」。
+- 套餐最多一条隧道时仅开放单节点。升级后的 Hub 校验发布节点，桌面端会随账号套餐刷新。仅 Owner 可用的 Java 专属隧道通过已保存的专属入口启用。
+- 官方客户端内置统一 GitHub 登录服务，接入信任该服务的 Hub 时沿用本机凭证。各 Hub 按 GitHub 数字 ID 识别账号，按设备区分会话，自行管理权限和套餐。已有邀请继续可用。
+
+## Choose relays before configuring a tunnel
+
+- Pick one relay or multiple relays first. The summary shows the chosen relays and public port. Change relays without losing your inputs. Source restrictions and PROXY protocol are in Advanced settings.
+- Plans capped at one tunnel allow one relay. Updated Hubs validate the selection, and the desktop editor reflects plan changes. Owners start their reserved Java tunnel separately from the regular node picker.
+- Official clients use a built-in GitHub sign-in service. Trusted Hubs recognize the GitHub numeric ID and record a distinct session per device. Each Hub sets its own roles and plans. Existing invitations remain valid.
+
+[组织与玩家指南 / Organizations and players](https://github.com/RulerCor/RCFRP/blob/v0.7.0/docs/organization.md) · [更新指南 / Updates](https://github.com/RulerCor/RCFRP/blob/v0.7.0/docs/updates.md)
+
 # RCFRP v0.6.1
 
 ## 一个隧道入口

@@ -51,9 +51,9 @@ namespace RCFRP
                 return Empty("中继提供公网入口","有组织发来的接入文件时，打开文件即可。自己有公网服务器时，可选择独立部署或搭建组织。",
                     Flow(Btn("取回已归档的网络",()=>Navigate("archive"))));
             var list=V(Help("在这里查看哪些公网入口已被隧道使用。暂停服务、编辑设置和复制地址，请返回隧道。"));
-            foreach(var group in Nodes.GroupBy(n=>n.S("group")))
+            foreach(var group in Nodes.Where(n=>!ReservedNode(n)).GroupBy(n=>n.S("group")))
             {
-                string id=group.Key,org=group.First().S("org");
+                string id=group.Key,org=OrganizationLabel(group.First().S("org"));
                 if(org=="")org="独立中继";
                 var summary=T(org,20,Ink,true,true);
                 var move=id.StartsWith("org-",StringComparison.Ordinal)?Btn("归档网络",()=>NetworkAction("archive",id,org),"Button",null,"retire."+id):null;

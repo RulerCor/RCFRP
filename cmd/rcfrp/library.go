@@ -137,6 +137,12 @@ func (r *router) apply(c change) error {
 	if r.draining {
 		return errors.New("客户端正在更新，请稍后重试")
 	}
+	switch c.Action {
+	case "create", "start", "restore":
+		if !r.canPublishLocked() {
+			return errors.New("请先在「账号与用量」登录 GitHub")
+		}
+	}
 	b := r.book
 	if c.Version != b.Current.Version {
 		return errors.New("配置已在其他窗口更新，请刷新后重试")

@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Automation;
 using Map = System.Collections.Generic.Dictionary<string,object>;
 
 namespace RCFRP
@@ -39,7 +40,10 @@ namespace RCFRP
             int mode=Array.IndexOf(Modes,seed.B("AutoTLS")?"webtls":seed.S("Mode"));
             if(mode<0)throw new Notice("此协议不能作为发布隧道导入。");
             var name=Input(seed.S("Name"),"editor.name",48);
-            var proto=Select("editor.mode",ModeNames,mode);
+            var proto=Select("editor.mode",ModeNames,-1);
+            var sharedProtocol=new ComboBoxItem{Content=ModeNames[1]};
+            proto.Items[1]=sharedProtocol;
+            proto.SelectedIndex=mode;
             var host=Input(seed.S("Host")==""?"127.0.0.1":seed.S("Host"),"editor.host",48);
             var port=Input(seed.S("Port"),"editor.port",5);
             var domain=Input(seed.S("Domain"),"editor.domain",253);
@@ -47,7 +51,7 @@ namespace RCFRP
             allow.TextWrapping=TextWrapping.Wrap;
             allow.MaxHeight=106;allow.VerticalScrollBarVisibility=ScrollBarVisibility.Auto;
             var proxy=Select("editor.proxy",new[]{"关闭","PROXY v1","PROXY v2"},seed.S("Proxy")=="v2"?2:seed.S("Proxy")=="v1"?1:0);
-            var hostFields=Columns("3* 2*",Right(Field("目标地址",host),14),Field("本机或内网端口",port));
+            var hostFields=Columns("3* 2*",Right(Field("本机地址",host),14),Field("本机端口",port));
 
             var proxyField=Field("传递真实来源地址",proxy,"仅在目标服务支持 PROXY protocol 时打开。UDP 仅支持 v2。");
             var tip=Help("");
@@ -55,13 +59,57 @@ namespace RCFRP
             var preview=Help("");
             var nodes=new StackPanel();
             var chosen=new HashSet<string>(seed.Values("Edges"));
-            var initialized=chosen.Count!=0;
+            bool multi=!SingleNodePlan&&(chosen.Count>1||seed.S("Mode")=="balanced");
+            bool picking=!editing&&!imported&&detected==null&&!paused;
+            Expander appPicker=null;
+            var appChoices=new StackPanel();
+            appPicker=new Expander{Header="选择本机程序",Content=Below(appChoices,8)};
+            appPicker.Expanded+=async delegate
+            {
+                if(busy)return;
+                await Perform(async delegate
+                {
+                    var listeners=Json.Array(await core.Call("services",null)).OfType<Map>().ToList();
+                    appChoices.Children.Clear();
+                    var choices=Select("editor.apps",new[]{"选择进程或端口"}.Concat(listeners.Select(s=>TitleOf(s)+"   ·   "+s.S("Protocol").ToUpperInvariant())),0);
+                    choices.SelectionChanged+=delegate
+                    {
+                        if(choices.SelectedIndex<=0)return;
+                        var s=listeners[choices.SelectedIndex-1];
+                        host.Text=s.S("Host","127.0.0.1");
+                        if(host.Text=="")host.Text="127.0.0.1";
+                        port.Text=s.S("Port");
+                        if(name.Text.Trim()=="")name.Text=TitleOf(s);
+                        if((s.S("Protocol")=="udp")!=(Modes[proto.SelectedIndex]=="udp"))proto.SelectedIndex=s.S("Protocol")=="udp"?2:0;
+                        appPicker.IsExpanded=false;
+                    };
+                    appChoices.Children.Add(choices);
+                    choices.Focus();
+                },null);
+            };
+            var nodeSummary=T("",16,Ink,true);
+            var nodeDetail=Help("");
+            var planText=Help("");
+            var nodeList=Scroll(nodes);
+            nodeList.MaxHeight=210;
+            Action populate=null;
+            Action showForm=null;
+            var single=Btn("单节点",()=>{multi=false;populate();},"Button",null,"editor.single");
+            var multiple=Btn("多节点",()=>{multi=true;populate();},"Button",null,"editor.multi");
+            var changeNodes=Btn("更换节点",()=>{picking=true;populate();},"Button",null,"editor.change-nodes");
+            var confirmNodes=Btn("确认节点",()=>showForm(),"Accent",null,"editor.confirm-nodes");
+            var picker=V(T("选择节点",16,Ink,true),Below(Flow(single,multiple),10),Below(planText,8),
+                Below(nodeList,12),Below(Flow(confirmNodes),10));
+            var summary=Columns("* a",Right(V(nodeSummary,Below(nodeDetail,5)),12),changeNodes);
+            var advanced=new Expander{Header="高级设置",IsExpanded=seed.Values("Allow").Length!=0||seed.S("Proxy")!="",
+                Content=V(Below(Field("允许来源  ·  IP 或 CIDR，多个用逗号分隔",allow),10),Below(privacy,6),Below(proxyField,16))};
+            Identify(advanced,"editor.advanced");
+            Button save=null, savePaused=null;
             var dns=Btn("填入免费测试域名",delegate
             {
                 if(chosen.Count!=1)throw new Notice("每个测试域名对应一个 IPv4，请先选择单个入口。");
                 var node=Node(chosen.First());
                 if(node==null)throw new Notice("入口已更改，请重新选择。");
-                initialized=true;
                 domain.Text="rcfrp-"+(port.Text.Trim()==""?node.S("port"):Number(port.Text).ToString())+"."+node.S("edge").Replace('.','-')+".sslip.io";
                 if(errorText!=null)errorText.Visibility=Visibility.Collapsed;
             },"Button",null,"editor.free");
@@ -69,6 +117,8 @@ namespace RCFRP
             var consent=Check("editor.consent","我管理此域名，同意申请和续订公开证书并接受 Let's Encrypt 订户协议。",editing&&seed.B("AutoTLS"));
             var license=V(consent,Below(Help("域名会写入公开证书日志。订户协议见 letsencrypt.org/repository/。"),4));
             var website=V(Field("网站域名",domain,"填写完整域名，解析到所选中继。"),Below(dns,8),Below(license,10));
+            var configuration=V(Field("隧道名称",name),Below(hostFields,14),Below(appPicker,8),
+                Below(Field("协议",proto),14),Below(tip,8),Below(website,14),Below(advanced,17));
             Func<Map> values=delegate
             {
                 string type=Modes[proto.SelectedIndex];
@@ -87,10 +137,12 @@ namespace RCFRP
                 privacy.Foreground=Parts(allow.Text).Length==0?Orange:Green;
                 bool used=chosen.Any(k=>Node(k)!=null&&PortOwner(Node(k),p)!=null);
                 preview.Foreground=used?Orange:Text;
-                preview.Text="已选 "+chosen.Count+" 个入口"+(used?"，部分入口已占用。可先保存为暂停，释放入口后再启用。":p.S("Mode")=="balanced"?"，访客需要 RCFRP 和访问文件。":"。");
+                preview.Text=used?"部分入口已占用。可以先保存为暂停。":p.S("Mode")=="balanced"?"访客使用 RCFRP 打开访问文件。":"";
+                preview.Visibility=preview.Text==""?Visibility.Collapsed:Visibility.Visible;
             };
-            Action populate=delegate
+            populate=delegate
             {
+                if(!multi&&proto.SelectedIndex==1)proto.SelectedIndex=0;
                 var p=values();
                 string type=Modes[proto.SelectedIndex];
                 website.Visibility=Web(p)?Visibility.Visible:Visibility.Collapsed;
@@ -108,60 +160,103 @@ namespace RCFRP
                     case "webtls":tip.Text="对自管域名申请和续签公开证书，要求可达的公网 443 入口。目标服务接收 HTTP。";break;
                     case "auto":tip.Text="发一个地址即可。Java 协议 766 至 775 在登录时选择入口。需要服务端允许转移。";break;
                     case "direct":tip.Text="仅解析 Minecraft Java 握手，保持原入口。其他应用请选择通用 TCP。";break;
-                    default:tip.Text="可直接分享单个公网地址。用访问文件时，访客会根据自己的连接状况选择入口。";break;
+                    default:tip.Text="";break;
                 }
+                tip.Visibility=tip.Text==""?Visibility.Collapsed:Visibility.Visible;
+                var available=EligibleNodes(p,true);
+                var ordinary=Nodes.Where(n=>!ReservedNode(n)).ToList();
+                var suggestion=available.OrderBy(n=>PortOwner(n,p)!=null)
+                    .ThenBy(n=>NodeHealth(n)!=null&&(!NodeHealth(n).B("Online")||!NodeHealth(n).B("Accepting")))
+                    .ThenBy(n=>n.N("port")!=p.N("Port")).ToList();
+                bool possible=!SingleNodePlan&&available.Any(n=>available.Count(x=>SameNodeGroup(x,n))>1);
+                if(!possible&&multi)
+                {
+                    multi=false;
+                    if(proto.SelectedIndex==1){proto.SelectedIndex=0;return;}
+                }
+                multiple.IsEnabled=possible;
+                sharedProtocol.IsEnabled=multi;
+                single.Background=multi?White:Yellow;
+                multiple.Background=multi?Yellow:White;
+                planText.Text=SingleNodePlan?"当前套餐限 1 条隧道，仅支持单节点。":
+                    !possible?"至少两台同组可用节点才可选择多节点。":"";
+                planText.Visibility=planText.Text==""?Visibility.Collapsed:Visibility.Visible;
+                chosen.IntersectWith(available.Select(Endpoint));
+                var first=suggestion.FirstOrDefault(n=>chosen.Contains(Endpoint(n)))??suggestion.FirstOrDefault();
+                if(!multi)
+                {
+                    chosen.Clear();
+                    if(first!=null)chosen.Add(Endpoint(first));
+                }
+                else if(first!=null)
+                {
+                    var group=available.Where(n=>SameNodeGroup(n,first)).Select(Endpoint);
+                    if(chosen.Count==0&&paused&&type=="balanced")chosen.UnionWith(group);
+                    else chosen.IntersectWith(group);
+                }
+                picker.Visibility=picking?Visibility.Visible:Visibility.Collapsed;
+                summary.Visibility=picking?Visibility.Collapsed:Visibility.Visible;
+                configuration.Visibility=picking?Visibility.Collapsed:Visibility.Visible;
+                if(save!=null)save.IsEnabled=!picking;
+                if(savePaused!=null)savePaused.IsEnabled=!picking;
+                confirmNodes.IsEnabled=chosen.Count>=(multi?2:1);
+                confirmNodes.Visibility=multi?Visibility.Visible:Visibility.Collapsed;
+                nodeSummary.Text=chosen.Count==0?"请选择节点":
+                    chosen.Count==1?NodeTitle(first,ordinary):String.Join("、",available.Where(n=>chosen.Contains(Endpoint(n))).Select(n=>NodeTitle(n,ordinary)));
+                nodeDetail.Text=chosen.Count==0?"":(multi?"多节点 · ":"单节点 · ")+"公网端口 "+first.S("port");
+                nodeDetail.Visibility=chosen.Count==0?Visibility.Collapsed:Visibility.Visible;
                 nodes.Children.Clear();
-                if(!initialized)
+                if(available.Count==0)
                 {
-                    chosen=new HashSet<string>(Recommended(p));
-                    int minimum=type=="balanced"?2:1;
-                    if(chosen.Count<minimum&&paused)
-                        chosen=new HashSet<string>(Recommended(p,choice,true));
+                    nodes.Children.Add(Help("暂无可选节点。请核对组织接入状态和剩余隧道名额。",Orange));
                 }
-                var endpoints=Nodes;
-                foreach(var n in endpoints)
+                if(picking)
                 {
-                    string k=Endpoint(n);
-                    var owner=PortOwner(n,p);
-                    bool valid=(type!="webtls"||n.N("port")==443)&&(!n.B("managed")||n.S("assigned")==""||n.S("assigned")==seed.S("ID"));
-                    if(!valid)chosen.Remove(k);
-                    var check=Check("edge."+k,k+"   "+n.S("org")+(owner==null?"":"   ·   "+owner.S("Name")+" 使用中"),chosen.Contains(k));
-                    check.IsEnabled=valid;
-                    check.Click+=delegate
+                    var cards=new List<FrameworkElement>();
+                    foreach(var n in suggestion)
                     {
-                        initialized=true;
-                        if(check.IsChecked==true)chosen.Add(k);else chosen.Remove(k);
-                        describe();
-                    };
-                    nodes.Children.Add(check);
-                }
-                foreach(string old in chosen.Where(k=>Node(k)==null).ToList())
-                {
-                    chosen.Remove(old);
-                    nodes.Children.Add(Help("原入口 "+old+" 不在此工作区，已取消勾选。",Orange));
+                        string key=Endpoint(n),label=NodeTitle(n,ordinary);
+                        bool picked=chosen.Contains(key);
+                        var health=NodeHealth(n);
+                        string state=health==null?"状态待确认":!health.B("Online")?"离线":!health.B("Accepting")?"暂停接入":"在线";
+                        var card=Btn(label,delegate
+                        {
+                            if(!multi){chosen.Clear();chosen.Add(key);showForm();return;}
+                            else if(!chosen.Remove(key))chosen.Add(key);
+                            populate();
+                            var focus=Find<Button>(nodes,"edge."+key);
+                            if(focus!=null)focus.Focus();
+                        },"Button",null,"edge."+key);
+                        card.IsEnabled=!multi||chosen.Count==0||SameNodeGroup(n,first);
+                        card.HorizontalContentAlignment=HorizontalAlignment.Stretch;
+                        card.Background=picked?Wash:White;
+                        card.BorderBrush=picked?Coal:Line;
+                        card.Content=V(Columns("* a",Right(T(label,15,Ink,true),8),
+                            picked?Flag("已选",Green):null),Below(Help(Endpoint(n)+"   ·   "+state),5));
+                        AutomationProperties.SetName(card,label+"，"+state+(picked?"，已选":""));
+                        cards.Add(card);
+                    }
+                    for(int i=0;i<cards.Count;i+=2)
+                        nodes.Children.Add(Gap(Columns("* *",Right(cards[i]),i+1<cards.Count?cards[i+1]:null),0,0,0,8));
                 }
                 describe();
             };
-            var recommend=Btn("推荐入口",()=>{initialized=false;populate();},"Quiet",null,"editor.recommend");
-            proto.SelectionChanged+=delegate{if(!editing&&!imported){initialized=false;}populate();};
-            port.TextChanged+=delegate{if(!initialized)populate();};
+            showForm=delegate{picking=false;populate();name.Focus();};
+            proto.SelectionChanged+=delegate{if(proto.SelectedIndex==1&&!SingleNodePlan)multi=true;populate();};
             domain.TextChanged+=delegate{consent.IsChecked=false;populate();};
             allow.TextChanged+=delegate{describe();};
-            populate();
-            var list=Scroll(nodes);
-            list.MaxHeight=175;
+            var nodeFields=Card(V(picker,summary,Below(preview,8)),14);
             var form=V(imported?Gap(Note("已载入配置副本。核对入口和目标后，保存为暂停。",true),0,0,0,16):null,
-                Field("隧道名称",name),Below(Field("协议与分配方式",proto),16),Below(tip,8),Below(hostFields,16),Below(website,16),
-                Below(Columns("* a",T("公网入口",16,Ink,true),recommend),12),Box(list,Paper,10),Below(preview,8),
-                Below(Field("允许来源  ·  IP 或 CIDR，多个用逗号分隔",allow),17),Below(privacy,6),Below(proxyField,16));
+                nodeFields,Below(configuration,16));
             Func<string,Task> submit=async action=>
             {
                 var p=values();
                 p["Port"]=Number(port.Text);
                 if(p.B("AutoTLS")&&consent.IsChecked!=true)throw new Notice("请确认管理该域名并同意公开证书申请。");
-                p["Edges"]=chosen.ToArray();
+                p["Edges"]=Nodes.Select(Endpoint).Where(chosen.Contains).ToArray();
                 if(p.S("Name").Length==0)throw new Notice("给隧道取一个容易识别的名称。");
-                if(chosen.Count==0)throw new Notice("至少选择一个公网入口。");
+                if(chosen.Count<(multi?2:1))throw new Notice(multi?"请选择至少两台同组节点。":"请选择一台节点。");
+                if(multi&&SingleNodePlan)throw new Notice("当前套餐仅支持单节点，请重新选择。");
                 if(action=="create"&&detected!=null)
                 {
                     if(detected.S("Protocol")!=Protocol(p).ToLowerInvariant()||Target(detected)!=Target(p))
@@ -172,7 +267,31 @@ namespace RCFRP
             bool activate=!editing&&!imported&&!paused;
             Dialog(editing?"编辑隧道":imported?"导入隧道配置":"新建隧道",form,
                 editing?"保存修改":activate?"保存并启用":"保存为暂停",
-                ()=>submit(activate?"create":"save"),"保存为暂停",activate?(Func<Task>)(()=>submit("save")):null,name);
+                ()=>submit(activate?"create":"save"),"保存为暂停",activate?(Func<Task>)(()=>submit("save")):null,
+                picking?(FrameworkElement)single:name);
+            save=defaultButton;
+            savePaused=Find<Button>(modal,"dialog.alt");
+            populate();
+            string nodeStamp=EditorNodesStamp();
+            refreshEditor=delegate
+            {
+                string next=EditorNodesStamp();
+                if(next==nodeStamp)return;
+                nodeStamp=next;
+                populate();
+            };
+        }
+
+        string EditorNodesStamp()
+        {
+            return AccountStamp()+"/"+AccountInfo.Obj("Limits").S("Tunnels")+"/"+String.Join(",",Nodes.Select(n=>Endpoint(n)+n.S("assigned")))+
+                String.Join(",",AccountInfo.Rows("Relays").Select(n=>n.S("Address")+n.B("Online")+n.B("Accepting")));
+        }
+        string NodeTitle(Map node,List<Map> ordinary)
+        {
+            var health=NodeHealth(node);
+            int number=health==null?ordinary.Select(x=>x.S("edge")).Distinct().ToList().IndexOf(node.S("edge"))+1:health.N("Number");
+            return node.B("managed")&&number==1?"主节点":"中继节点 "+number;
         }
 
         void VisitDialog(Map p,HashSet<int> taken)

@@ -1,10 +1,12 @@
 #Requires -Version 7.4
 # Requires Git, Go, GNU windres and Inno Setup 6.
-param([Parameter(Mandatory)][string]$SigningKey,[string]$Compiler='ISCC.exe',[string]$Windres='windres.exe')
+param([Parameter(Mandatory)][string]$SigningKey,[string]$Compiler='ISCC.exe',[string]$Windres='windres.exe',[string]$OfficialInvite)
 $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$true
 Set-Location (Split-Path $PSScriptRoot -Parent)
 . "$PSScriptRoot/packages.ps1"
+if($OfficialInvite){$OfficialInvite=(Resolve-Path -LiteralPath $OfficialInvite).Path}
+$clientFlags=Get-RCFRPClientLinkFlags $OfficialInvite
 $version=(Get-Content VERSION -Raw).Trim()
 if($version -notmatch '^\d+\.\d+\.\d+$'){throw 'Expected major.minor.patch'}
 if(git status --porcelain){throw 'Commit the source before building'}
@@ -30,7 +32,7 @@ go build -trimpath -tags noweb -ldflags '-s -w' -o dist/rcfrps.exe ./cmd/rcfrps
 $env:SMART_TEST_FRPS=(Resolve-Path dist/rcfrps.exe).Path
 go test -tags noweb -count=1 -v ./... | Tee-Object dist/tests.log
 & "$PSScriptRoot/test-desktop.ps1" | Tee-Object -FilePath 'dist/desktop-tests.log'
-& "$PSScriptRoot/build-windows.ps1" -Windres $Windres -Output 'dist/RCFRP.exe'
+& "$PSScriptRoot/build-windows.ps1" -Windres $Windres -Output 'dist/RCFRP.exe' -OfficialInvite $OfficialInvite
 & $Compiler /Q "/DReleaseVersion=$version" packaging/setup.iss
 if(!(Test-Path "$release/$name-Windows-x64-Setup.exe")){throw 'Missing installer'}
 New-RCFRPPortableArchive -Path "$release/$name-Windows-x64.zip"
@@ -38,7 +40,7 @@ $env:GOOS='linux'
 foreach($arch in 'amd64','arm64'){
  $env:GOARCH=$arch
  go build -trimpath -tags noweb -ldflags '-s -w' -o dist/rcfrps ./cmd/rcfrps
- go build -trimpath -tags noweb -ldflags '-s -w' -o dist/rcfrp ./cmd/rcfrp
+ go build -trimpath -tags noweb -ldflags $clientFlags -o dist/rcfrp ./cmd/rcfrp
  New-RCFRPPortableArchive -Linux -Path "$release/$name-Linux-$arch.tar.gz"
 }
 $env:GOOS='windows'

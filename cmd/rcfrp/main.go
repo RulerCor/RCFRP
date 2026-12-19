@@ -173,7 +173,7 @@ func (r *router) status(w http.ResponseWriter, q *http.Request) {
 	for _, n := range r.nodes {
 		tcp, phase := n.status("tcp")
 		udp, udpPhase := n.status("udp")
-		data = append(data, map[string]any{"player": playerAddress(n), "managed": n.managed != nil, "assigned": n.assignedTo(), "phase": phase, "udpReady": udp, "udpPhase": udpPhase, "udpSessions": n.udpActive.Load(), "udpMbps": n.udpRate, "org": n.org, "group": n.group, "edge": n.host, "port": n.port, "ready": tcp, "sessions": n.active.Load(), "Mbps": n.rate})
+		data = append(data, map[string]any{"player": playerAddress(n), "managed": n.managed != nil, "assigned": n.assignedTo(), "reserved": cluster.IsOwnerJava(n.assignedTo()), "phase": phase, "udpReady": udp, "udpPhase": udpPhase, "udpSessions": n.udpActive.Load(), "udpMbps": n.udpRate, "org": n.org, "group": n.group, "edge": n.host, "port": n.port, "ready": tcp, "sessions": n.active.Load(), "Mbps": n.rate})
 	}
 	b := r.book
 	scope := r.scopeLocked()

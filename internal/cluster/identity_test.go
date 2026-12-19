@@ -3,7 +3,6 @@ package cluster
 
 import (
 	"bytes"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -74,17 +73,20 @@ func TestGitHubThenJoin(t *testing.T) {
 	_, other, _ := start(t)
 	_, e = other.Join(ctx, origin, login.Session)
 	yes(t, e != nil, "untrusted issuer")
-	trusted := filepath.Join(t.TempDir(), "issuer.rcorg")
-	b, e := json.Marshal(origin.network)
-	must(t, e)
-	must(t, os.WriteFile(trusted, b, 0600))
-	t.Setenv("RCFRP_GITHUB_ISSUER_FILE", trusted)
-	_, dest, _ := start(t)
+	hub, dest, _ := startWithIssuer(t, "", &origin.network)
+	_, e = dest.BeginGitHub(ctx)
+	yes(t, e != nil, "a Hub configured with a separate issuer must use it for new logins")
 	member, e := s.identity.issue(23, "Host")
 	must(t, e)
-	joined, e := dest.Join(ctx, origin, member.Session)
+	device := token()
+	joined, e := dest.JoinDevice(ctx, origin, member.Session, device)
 	must(t, e)
 	yes(t, joined.User.ID == 23 && joined.User.Role == Member && !joined.User.Approved, "recipient performs its own enrollment even for matching names")
+	yes(t, hub.hub.db.Sessions[hash(joined.Session)].Device == device, "Hub records the client device")
+	_, e = dest.AccountDevice(ctx, joined.Session, token())
+	yes(t, e != nil, "another device cannot rebind a credential")
+	_, e = dest.AccountDevice(ctx, joined.Session, device)
+	must(t, e)
 	_, e = dest.Members(ctx, joined.Session)
 	yes(t, e != nil, "no privilege propagation")
 	must(t, dest.Logout(ctx, joined.Session))

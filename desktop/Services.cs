@@ -49,15 +49,39 @@ namespace RCFRP
                 Protocol(x)==Protocol(p)&&x.Values("Edges").Contains(Endpoint(n))&&
                 !(Web(p)&&x.S("Mode")==p.S("Mode")&&x.S("Domain")!=p.S("Domain")));
         }
+        bool ReservedNode(Map n)
+        {
+            return n.B("reserved")||n.S("assigned").StartsWith("java.",StringComparison.Ordinal)||
+                Special!=null&&Special.Values("Edges").Contains(Endpoint(n));
+        }
+        bool SingleNodePlan {get{return AccountInfo.Obj("Limits").N("Tunnels")==1;}}
+        bool SameNodeGroup(Map a,Map b)
+        {
+            return a.S("group")==b.S("group")&&a.N("port")==b.N("port")&&a.B("managed")==b.B("managed");
+        }
+        Map NodeHealth(Map n)
+        {
+            return n.B("managed")?AccountInfo.Rows("Relays").FirstOrDefault(x=>
+                x.S("Address").StartsWith(n.S("edge")+":",StringComparison.Ordinal)):null;
+        }
+        List<Map> EligibleNodes(Map p,bool includeUsed=false)
+        {
+            var list=Nodes.Where(n=>!ReservedNode(n)&&(!n.B("managed")||n.S("assigned")==""||n.S("assigned")==p.S("ID"))&&
+                (!p.B("AutoTLS")||n.N("port")==443)&&(includeUsed||PortOwner(n,p)==null)).ToList();
+            if(p.S("ID")==""&&Account.B("Stored")&&Me.B("Approved"))
+                list=list.Where(n=>n.B("managed")).ToList();
+            return list;
+        }
         string[] Recommended(Map p,string chosen="",bool includeUsed=false)
         {
-            var list=Nodes.Where(n=>(!n.B("managed")||n.S("assigned")==""||n.S("assigned")==p.S("ID"))&&(!p.B("AutoTLS")||n.N("port")==443)&&(includeUsed||PortOwner(n,p)==null)).ToList();
-            if(chosen==""&&p.S("ID")==""&&Account.B("Stored")&&Me.B("Approved"))list=list.Where(n=>n.B("managed")).ToList();
+            var list=EligibleNodes(p,includeUsed);
             int port=Web(p)?(p.S("Mode")=="https"?443:80):p.N("Port");
-            var first=chosen!=""?list.FirstOrDefault(n=>Endpoint(n)==chosen):list.FirstOrDefault(n=>n.N("port")==port)??list.FirstOrDefault();
+            var first=chosen!=""?list.FirstOrDefault(n=>Endpoint(n)==chosen):
+                list.OrderBy(n=>NodeHealth(n)!=null&&(!NodeHealth(n).B("Online")||!NodeHealth(n).B("Accepting")))
+                    .ThenBy(n=>n.N("port")!=port).FirstOrDefault();
             if(first==null)return new string[0];
-            if(Web(p)||chosen!=""&&p.S("Mode")!="balanced"&&p.S("Mode")!="auto")return new[]{Endpoint(first)};
-            return list.Where(n=>n.S("group")==first.S("group")&&n.N("port")==first.N("port")).Take(64).Select(Endpoint).ToArray();
+            if(Web(p)||first.B("managed")&&SingleNodePlan||chosen!=""&&p.S("Mode")!="balanced"&&p.S("Mode")!="auto")return new[]{Endpoint(first)};
+            return list.Where(n=>SameNodeGroup(first,n)).Take(64).Select(Endpoint).ToArray();
         }
         Map Draft(Map s)
         {
@@ -94,11 +118,14 @@ namespace RCFRP
             var count=T("",15,Text,true);
             string[] filters={"","tcp","udp"};
             var proto=Select("protocol",new[]{"全部协议","TCP","UDP"},Array.IndexOf(filters,protocolFilter));
-            var endpoints=Nodes;
+            var endpoints=Nodes.Where(n=>!ReservedNode(n)&&n.S("assigned")=="").ToList();
             int idx=endpoints.FindIndex(n=>Endpoint(n)==choice);
             if(idx<0)choice="";
-            var edge=Select("endpoint",new[]{"自动选择同组入口"}.Concat(endpoints.Select(n=>Endpoint(n)+"  "+n.S("org"))),idx+1);
-            var team=Select("publish.mode",new[]{"自动识别应用","Minecraft Java 单地址","客户端均衡 TCP","普通直连"},routeMode);
+            var edge=Select("endpoint",new[]{"自动选择入口"}.Concat(endpoints.Select(n=>NodeTitle(n,endpoints)+"   "+n.S("edge"))),idx+1);
+            var modeNames=new[]{"自动识别应用","Minecraft Java 单地址","客户端均衡 TCP","普通直连"};
+            if(SingleNodePlan&&routeMode==2)routeMode=0;
+            var team=Select("publish.mode",modeNames,routeMode);
+            if(SingleNodePlan)team.Items[2]=new ComboBoxItem{Content=modeNames[2]+"（套餐未开放）",IsEnabled=false};
             team.MinWidth=202;
             team.ToolTip="Java 服务器默认端口会自动识别。其他服务可以明确选择发布方式。";
             var note=Help("");

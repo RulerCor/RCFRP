@@ -26,7 +26,8 @@ namespace RCFRP
             var pool=Input("20000-20099","org.pool",1024);
             var form=V(Field("组织名称",name),Below(Field("中继 IPv4 地址",hosts,"用逗号分隔。第一台兼任 Hub，统一管理中继、账号和配额。")),
                 Below(Field("Owner 的 GitHub 数字 ID",owner,"填写个人账户的公开数字 ID。")),
-                Below(Field("GitHub OAuth Client ID",client,"在 GitHub 为本组织注册专用应用并开启 Device Flow。这里只使用公开 Client ID。")),
+                Below(UnifiedLogin?(FrameworkElement)Help("成员使用同一个 GitHub 登录服务。此 Hub 按账号审批并为不同设备建立独立会话。"):
+                    Field("GitHub OAuth Client ID",client,"在 GitHub 为本组织注册专用应用并开启 Device Flow。这里只使用公开 Client ID。")),
                 Below(Columns("* 2*",Right(Field("控制端口",control)),Field("业务端口池",pool))),
                 Below(Note("将每个 server-N 目录单独部署到对应中继，只向成员分发 organization.rcorg。部署包内含私钥，勿公开。",true)));
             Dialog("搭建 GitHub 组织网络",form,"保存部署包",async delegate {

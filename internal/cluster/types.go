@@ -99,6 +99,9 @@ func (v Network) ID() string {
 	return hash(v.Nodes[0].Certificate)[:24]
 }
 func (v Network) Scope(id int64) string { return fmt.Sprintf("github-%s-%d", v.ID(), id) }
+func (v Network) SameIssuer(other Network) bool {
+	return len(v.Nodes) != 0 && len(other.Nodes) != 0 && v.issuer() == other.issuer()
+}
 
 const (
 	Standard       = "standard"
@@ -147,6 +150,8 @@ type Assignment struct {
 	Port                 int
 	UserID               int64
 	Created              int64
+	// Zero denotes an assignment made before explicit node selection.
+	NodeMask uint64 `json:",omitempty"`
 }
 type Status struct {
 	OwnerJava *Assignment `json:",omitempty"`
@@ -156,6 +161,7 @@ type Status struct {
 	Next      int
 	Revision  int64
 	Nodes     int
+	Relays    []RelayView `json:",omitempty"`
 }
 type Audit struct {
 	At, Actor, Target int64
@@ -182,6 +188,7 @@ type Change struct {
 type Bind struct {
 	ID, Protocol string
 	Port         int
+	NodeMask     uint64 `json:",omitempty"`
 }
 type Sync struct {
 	Device   string

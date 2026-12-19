@@ -42,6 +42,7 @@ namespace RCFRP
         TextBox search;
         IInputElement restoreFocus;
         FrameworkElement modal;
+        Action refreshEditor;
         bool InDialog {get{return modal!=null;}}
         bool InTunnelSubview {get{return page=="apps"||page=="network";}}
         Map Current {get{return data.Obj("current");}}
@@ -293,8 +294,9 @@ namespace RCFRP
                 bool finishing=data!=null&&Account.S("Code")!=""&&state.Obj("account").S("Code")=="";
                 bool justJoined=data!=null&&!Me.B("Approved")&&state.Obj("account").Obj("Status").Obj("User").B("Approved");
                 data=state;
+                if(refreshEditor!=null)refreshEditor();
                 if(!Account.B("Admin")){adminData=null;if(page=="admin"){CloseDialog();page="account";}}
-                if(justJoined)Notify("已接入 "+Account.S("Name")+"，身份已确认。");
+                if(justJoined)Notify("已接入 "+OrganizationLabel(Account.S("Name"))+"，身份已确认。");
                 else if(finishing&&Account.S("Error")!="")Notify(Account.S("Error"),true);
                 else if(finishing&&HasGitHub)Notify(Account.B("Stored")?"已保存 GitHub 登录，正在确认组织身份。":"已保存 GitHub 登录。接入组织时会自动识别账号。");
                 if(justJoined&&page=="account"&&!InDialog&&Nodes.Count>0&&!busy){
@@ -416,6 +418,7 @@ namespace RCFRP
         void Dialog(string title,FrameworkElement contents,string submit,Func<Task> commit,
             string alternative=null,Func<Task> secondary=null,FrameworkElement first=null)
         {
+            refreshEditor=null;
             if(modal==null)
             {
                 restoreFocus=Keyboard.FocusedElement;
@@ -475,6 +478,7 @@ namespace RCFRP
             if(modal==null)return;
             window.Children.RemoveAt(1);
             modal=null;
+            refreshEditor=null;
             defaultButton=null;
             errorText=null;
             layer.IsHitTestVisible=true;

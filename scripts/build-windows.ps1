@@ -1,13 +1,15 @@
 #Requires -Version 7.4
 # SPDX-License-Identifier: Apache-2.0
 # Build the same single-file desktop program without signing a release.
-param([string]$Windres='windres.exe',[string]$Output='dist/dev/RCFRP.exe')
+param([string]$Windres='windres.exe',[string]$Output='dist/dev/RCFRP.exe',[string]$OfficialInvite)
 $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$true
 Push-Location (Split-Path $PSScriptRoot -Parent)
 $resource='cmd/rcfrp/rsrc_windows_amd64.syso'
 $old=@($env:GOOS,$env:GOARCH,$env:CGO_ENABLED)
 try {
+ . "$PSScriptRoot/packages.ps1"
+ $flags=Get-RCFRPClientLinkFlags $OfficialInvite
  if(Test-Path -LiteralPath $resource){throw 'Unexpected local resource override'}
  $version=(Get-Content VERSION -Raw).Trim()
  if($version -notmatch '^\d+\.\d+\.\d+$'){throw 'Expected major.minor.patch'}
@@ -17,7 +19,7 @@ try {
  $env:GOARCH='amd64'
  try {
   & $Windres --target=pe-x86-64 "-DFILE_VERSION=$($version.Replace('.',',')),0" "-DVERSION_TEXT=\`"$version\`"" -i packaging/app.rc -o $resource
-  go build -trimpath -tags 'noweb,desktop' -ldflags '-s -w -H=windowsgui' -o $Output ./cmd/rcfrp
+  go build -trimpath -tags 'noweb,desktop' -ldflags "$flags -H=windowsgui" -o $Output ./cmd/rcfrp
  } finally {
   if(Test-Path -LiteralPath $resource){Remove-Item -LiteralPath $resource}
  }

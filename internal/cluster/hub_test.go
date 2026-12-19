@@ -17,7 +17,7 @@ func TestSharedHubHeartbeatAndAdmission(t *testing.T) {
 	must(t, e)
 	v, e := c.Account(ctx, a.Session)
 	must(t, e)
-	b := Bind{token(), "tcp", port}
+	b := Bind{ID: token(), Protocol: "tcp", Port: port}
 	_, e = c.Sync(ctx, a.Session, Sync{Device: token(), Revision: v.Revision, Tunnels: []Bind{b}})
 	must(t, e)
 	deadline := time.Now().Add(13 * time.Second)

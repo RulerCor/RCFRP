@@ -254,9 +254,12 @@ func (r *router) deriveScope(p *profile) error {
 		}
 	}
 	p.Scope = scope
+	if scope != "" && r.org != nil && r.org.status.Limits.Tunnels == 1 && len(p.Edges) > 1 {
+		return errors.New("当前套餐仅支持单节点，请选择一个节点")
+	}
 	return nil
 }
-func managedBinds(items []profile, scope string) ([]cluster.Bind, error) {
+func managedBinds(items []profile, scope string, network cluster.Network) ([]cluster.Bind, error) {
 	var binds []cluster.Bind
 	seen := map[int]bool{}
 	for _, p := range items {
@@ -267,18 +270,24 @@ func managedBinds(items []profile, scope string) ([]cluster.Bind, error) {
 			return nil, errors.New("组织隧道信息无效")
 		}
 		var port int
+		var mask uint64
 		for _, k := range p.Edges {
 			a, e := netip.ParseAddrPort(k)
 			if e != nil || port != 0 && port != int(a.Port()) {
 				return nil, errors.New("组织入口端口必须一致")
 			}
 			port = int(a.Port())
+			index := slices.IndexFunc(network.Nodes, func(n cluster.Node) bool { return n.Host == a.Addr().String() })
+			if index < 0 {
+				return nil, errors.New("所选节点已从组织移除")
+			}
+			mask |= uint64(1) << index
 		}
 		if seen[port] {
 			return nil, errors.New("同一组织端口只能分配给一条隧道，暂停的隧道可先归档")
 		}
 		seen[port] = true
-		binds = append(binds, cluster.Bind{ID: p.ID, Protocol: p.transport(), Port: port})
+		binds = append(binds, cluster.Bind{ID: p.ID, Protocol: p.transport(), Port: port, NodeMask: mask})
 	}
 	slices.SortFunc(binds, func(a, b cluster.Bind) int { return a.Port - b.Port })
 	return binds, nil
@@ -289,11 +298,11 @@ func (r *router) syncManaged(items []profile) (func(), error) {
 		return nil, nil
 	}
 	scope := a.Network.Scope(a.ID)
-	before, e := managedBinds(r.book.Current.Items, scope)
+	before, e := managedBinds(r.book.Current.Items, scope, a.Network)
 	if e != nil {
 		return nil, e
 	}
-	after, e := managedBinds(items, scope)
+	after, e := managedBinds(items, scope, a.Network)
 	if e != nil {
 		return nil, e
 	}
@@ -310,12 +319,18 @@ func (r *router) syncManaged(items []profile) (func(), error) {
 	// or drop a newer assignment after an interrupted local commit.
 	var live []cluster.Bind
 	for _, g := range a.mine() {
-		live = append(live, cluster.Bind{ID: g.ID, Protocol: g.Protocol, Port: g.Port})
+		live = append(live, cluster.Bind{ID: g.ID, Protocol: g.Protocol, Port: g.Port, NodeMask: g.NodeMask})
 	}
-	requested := slices.Clone(after)
-	requested = slices.DeleteFunc(requested, func(b cluster.Bind) bool {
-		return slices.Contains(before, b) && !slices.Contains(live, b)
-	})
+	var requested []cluster.Bind
+	for _, b := range after {
+		if slices.Contains(before, b) {
+			if i := slices.IndexFunc(live, func(g cluster.Bind) bool { return g.ID == b.ID }); i >= 0 {
+				requested = append(requested, live[i])
+			}
+			continue
+		}
+		requested = append(requested, b)
+	}
 	for _, b := range live {
 		if !slices.ContainsFunc(before, func(old cluster.Bind) bool { return old.ID == b.ID }) && !slices.ContainsFunc(after, func(x cluster.Bind) bool { return x.ID == b.ID }) {
 			requested = append(requested, b)
@@ -324,6 +339,13 @@ func (r *router) syncManaged(items []profile) (func(), error) {
 	request := func(b []cluster.Bind) error {
 		ctx, cancel := context.WithTimeout(r.ctx, 6*time.Second)
 		defer cancel()
+		if a.status.Relays == nil {
+			// Older Hubs enforce tunnel count but do not understand node masks.
+			b = slices.Clone(b)
+			for i := range b {
+				b[i].NodeMask = 0
+			}
+		}
 		payload := cluster.Sync{Device: a.Device, Revision: a.status.Revision, Tunnels: b}
 		// Keep new connections and the existing data plane responsive during
 		// the round trip. Configuration and account changes remain serialized.

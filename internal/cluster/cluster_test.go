@@ -31,7 +31,7 @@ func yes(t *testing.T, ok bool, what string) {
 	}
 }
 func example(pool string) Setup {
-	return Setup{"Example", "127.0.0.1,127.0.0.2", pool, "OAuthFixtureApplication", 11, 18443}
+	return Setup{Name: "Example", Hosts: "127.0.0.1,127.0.0.2", Pool: pool, ClientID: "OAuthFixtureApplication", OwnerID: 11, Control: 18443}
 }
 func TestOrganizationBundle(t *testing.T) {
 	q := example("20000-24999,26000-30999")
@@ -79,6 +79,10 @@ func start(t *testing.T) (*Server, *Client, int) {
 }
 func startWithApp(t *testing.T, id string) (*Server, *Client, int) {
 	t.Helper()
+	return startWithIssuer(t, id, nil)
+}
+func startWithIssuer(t *testing.T, id string, issuer *Network) (*Server, *Client, int) {
+	t.Helper()
 	l, e := net.Listen("tcp4", "127.0.0.1:0")
 	must(t, e)
 	p, e := net.Listen("tcp4", "127.0.0.1:0")
@@ -86,6 +90,7 @@ func startWithApp(t *testing.T, id string) (*Server, *Client, int) {
 	port := p.Addr().(*net.TCPAddr).Port
 	q := example(fmt.Sprint(port))
 	q.ClientID = id
+	q.Issuer = issuer
 	q.Control = l.Addr().(*net.TCPAddr).Port
 	p.Close()
 	list, e := Provision(q)
@@ -175,7 +180,7 @@ func TestOAuthIdentityAndRoles(t *testing.T) {
 	yes(t, e != nil, "member admin denial")
 	me, e := c.Account(ctx, a.Session)
 	must(t, e)
-	sync := Sync{Device: token(), Revision: me.Revision, Tunnels: []Bind{{token(), "tcp", port}}}
+	sync := Sync{Device: token(), Revision: me.Revision, Tunnels: []Bind{{ID: token(), Protocol: "tcp", Port: port}}}
 	_, e = c.Sync(ctx, a.Session, sync)
 	yes(t, e != nil, "pending publication denied")
 	change := func(session string, cmd Change, ok bool) {
@@ -233,14 +238,22 @@ func TestQuotasAcrossNodesAndDevices(t *testing.T) {
 	u, e := s.login(44, "User")
 	must(t, e)
 	user := hash(u.Session)
-	b := Bind{token(), "tcp", 23400}
-	v, e := s.reconcile(user, Sync{token(), s.db.Revision, []Bind{b}})
+	device := token()
+	b := Bind{ID: token(), Protocol: "tcp", Port: 23400, NodeMask: 1}
+	v, e := s.reconcile(user, Sync{device, s.db.Revision, []Bind{b}})
 	must(t, e)
 	yes(t, v.Limits == (Limits{10, 1, 100}) && v.Next == 0, "ordinary default")
-	_, e = s.reconcile(user, Sync{token(), s.db.Revision, []Bind{{token(), "udp", 23401}}})
+	_, e = s.reconcile(user, Sync{token(), s.db.Revision, []Bind{{ID: token(), Protocol: "udp", Port: 23401}}})
 	yes(t, e != nil, "device count bypass")
-	_, e = s.reconcile(owner, Sync{token(), s.db.Revision, []Bind{{token(), "tcp", 23400}}})
+	_, e = s.reconcile(owner, Sync{token(), s.db.Revision, []Bind{{ID: token(), Protocol: "tcp", Port: 23400}}})
 	yes(t, e != nil, "cross-user collision")
+	_, e = s.ticket(user, Ticket{b.ID, 1})
+	yes(t, e != nil, "one-tunnel plan cannot publish to a second node")
+	must(t, s.change(owner, Change{Action: "limits", Plan: VIP, Limits: Limits{10, 2, 100}, Revision: s.db.Revision}))
+	must(t, s.change(owner, Change{Action: "plan", Plan: VIP, Target: 44, Revision: s.db.Revision}))
+	b.NodeMask = 3
+	_, e = s.reconcile(user, Sync{device, s.db.Revision, []Bind{b}})
+	must(t, e)
 	get := func(i int) allowance {
 		ticket, e := s.ticket(user, Ticket{b.ID, i})
 		must(t, e)
@@ -300,7 +313,7 @@ func TestManagedTransport(t *testing.T) {
 			must(t, e)
 			me, e := c.Account(ctx, a.Session)
 			must(t, e)
-			b := Bind{token(), proto, port}
+			b := Bind{ID: token(), Protocol: proto, Port: port}
 			_, e = c.Sync(ctx, a.Session, Sync{token(), me.Revision, []Bind{b}})
 			must(t, e)
 			up := make(chan int, 2)
@@ -378,8 +391,8 @@ func TestManagedTransport(t *testing.T) {
 	}
 }
 
-// Exercise actual TCP over two TLS relays. Both directions and all four
-// connections must share the plan, with only a single initial token burst.
+// Exercise actual TCP through the allowed relays. All four connections and
+// both directions share one initial token burst.
 func TestAggregateSpeed(t *testing.T) {
 	for _, tc := range []struct {
 		plan string
@@ -401,12 +414,16 @@ func TestAggregateSpeed(t *testing.T) {
 			}
 			status, e := c.Account(ctx, member.Session)
 			must(t, e)
-			b := Bind{ID: token(), Protocol: "tcp", Port: port}
+			paths := 1
+			if tc.plan == VIP {
+				paths = 2
+			}
+			b := Bind{ID: token(), Protocol: "tcp", Port: port, NodeMask: (1 << paths) - 1}
 			_, e = c.Sync(ctx, member.Session, Sync{Device: token(), Revision: status.Revision, Tunnels: []Bind{b}})
 			must(t, e)
 			up := make(chan int, 2)
 			down := make(chan error, 2)
-			for i := range 2 {
+			for i := range paths {
 				go func() {
 					down <- c.Publish(ctx, member.Session, b, i, func(ready bool) {
 						if ready {
@@ -415,7 +432,7 @@ func TestAggregateSpeed(t *testing.T) {
 					}, func(conn net.Conn, peer netip.AddrPort) { io.Copy(conn, conn) })
 				}()
 			}
-			for range 2 {
+			for range paths {
 				select {
 				case <-up:
 				case e := <-down:
@@ -426,7 +443,7 @@ func TestAggregateSpeed(t *testing.T) {
 			}
 			var conns []net.Conn
 			for i := range 4 {
-				conn, e := net.DialTimeout("tcp4", fmt.Sprintf("127.0.0.%d:%d", 1+i%2, port), 3*time.Second)
+				conn, e := net.DialTimeout("tcp4", fmt.Sprintf("127.0.0.%d:%d", 1+i%paths, port), 3*time.Second)
 				must(t, e)
 				defer conn.Close()
 				conns = append(conns, conn)
@@ -453,7 +470,7 @@ func TestAggregateSpeed(t *testing.T) {
 			deadline := time.Now().Add(6 * time.Second)
 			for {
 				active, links, idle := s.Activity()
-				if active == 4 && links == 2 && idle >= 0 {
+				if active == 4 && links == paths && idle >= 0 {
 					break
 				}
 				if time.Now().After(deadline) {
@@ -463,7 +480,7 @@ func TestAggregateSpeed(t *testing.T) {
 			}
 			total := int64(tc.size) * 2 * 4
 			rate := float64(total) * 8 / 1e6 / elapsed
-			t.Logf("two relays, four connections together: %d bytes in %.3fs = %.2f Mbps (plan %d)", total, elapsed, rate, tc.rate)
+			t.Logf("%d relays, four connections together: %d bytes in %.3fs = %.2f Mbps (plan %d)", paths, total, elapsed, rate, tc.rate)
 			if elapsed+0.021 < float64(total-block)*8/1e6/float64(tc.rate) {
 				t.Fatal("aggregate bypassed bandwidth limit")
 			}
@@ -471,7 +488,7 @@ func TestAggregateSpeed(t *testing.T) {
 				conn.Close()
 			}
 			cancel()
-			for range 2 {
+			for range paths {
 				select {
 				case <-down:
 				case <-time.After(8 * time.Second):
@@ -541,13 +558,13 @@ func TestReleaseOwnAndDowngrade(t *testing.T) {
 	must(t, c.Change(ctx, a.Session, Change{Action: "limits", Plan: Standard, Revision: v.Revision, Limits: Limits{10, 3, 100}}))
 	v, e = c.Account(ctx, user.Session)
 	must(t, e)
-	bindings := []Bind{{token(), "tcp", 24001}, {token(), "tcp", 24002}, {token(), "udp", 24003}}
+	bindings := []Bind{{ID: token(), Protocol: "tcp", Port: 24001}, {ID: token(), Protocol: "tcp", Port: 24002}, {ID: token(), Protocol: "udp", Port: 24003}}
 	v, e = c.Sync(ctx, user.Session, Sync{Device: device, Revision: v.Revision, Tunnels: bindings})
 	must(t, e)
 	must(t, c.Change(ctx, a.Session, Change{Action: "limits", Plan: Standard, Revision: v.Revision, Limits: Limits{10, 1, 100}}))
 	v, e = c.Account(ctx, user.Session)
 	must(t, e)
-	_, e = c.Sync(ctx, user.Session, Sync{Device: device, Revision: v.Revision, Tunnels: []Bind{bindings[0], {token(), "tcp", 24002}}})
+	_, e = c.Sync(ctx, user.Session, Sync{Device: device, Revision: v.Revision, Tunnels: []Bind{bindings[0], {ID: token(), Protocol: "tcp", Port: 24002}}})
 	yes(t, e != nil, "new tunnel while over quota")
 	v, e = c.Sync(ctx, user.Session, Sync{Device: device, Revision: v.Revision, Tunnels: bindings[:2]})
 	must(t, e)

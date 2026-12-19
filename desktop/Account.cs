@@ -18,6 +18,11 @@ namespace RCFRP
         Map AccountInfo {get{return Account.Obj("Status");}}
         Map GitHub {get{return Account.Obj("GitHub");}}
         bool HasGitHub {get{return GitHub.S("Login")!="";}}
+        bool UnifiedLogin {get{return Account.B("UnifiedLogin");}}
+        static string OrganizationLabel(string name)
+        {
+            return String.Equals(name,"RCFRP OFFICIAL",StringComparison.OrdinalIgnoreCase)?"默认网络":name;
+        }
         Map Special {get{return Profiles.FirstOrDefault(IsSpecial);}}
         bool IsSpecial(Map p)
         {
@@ -72,7 +77,7 @@ namespace RCFRP
                 if(Account.S("Site")!=preview.S("Site"))throw new Notice("请先在「账号与用量」断开当前组织。");
                 page="account";Draw(false);Notify("已在当前组织中。");return;
             }
-            var body=V(T(network.S("Name"),22,Ink,true,true),Below(Mono("ID  "+preview.S("Site"))),
+            var body=V(T(OrganizationLabel(network.S("Name")),22,Ink,true,true),Below(Mono("ID  "+preview.S("Site"))),
                 Below(Help("核对组织标识和 "+nodes.Count+" 台中继。登录后，组织会获得你的 GitHub 公开用户名和数字 ID。")),
                 Below(Note(HasGitHub?"接入时使用 @"+GitHub.S("Login")+" 的一次性凭证。组织自行审批成员和权限。":
                     "只在 GitHub 官方页面授权公开身份。登录凭证将在这台电脑上加密保存。"),14));
@@ -145,7 +150,7 @@ namespace RCFRP
         }
         FrameworkElement AccountPage(StackPanel actions)
         {
-            string name=Account.S("Name"),code=Account.S("Code"),error=Account.S("Error");
+            string name=OrganizationLabel(Account.S("Name")),code=Account.S("Code"),error=Account.S("Error");
             if(code!="")
             {
                 var time=T("",15,Text);
@@ -156,7 +161,7 @@ namespace RCFRP
                 field.Height=56;
                 field.VerticalContentAlignment=VerticalAlignment.Center;
                 live.Add(delegate{var span=Math.Max(0,Account.L("Expires")-DateTimeOffset.Now.ToUnixTimeSeconds());time.Text=(span/60)+" 分 "+(span%60).ToString("00")+" 秒后过期";});
-                return Card(V(Columns("* a",Right(T(name,20,Ink,true,true)),Flag("等待授权",Orange)),
+                return Card(V(Columns("* a",Right(T(UnifiedLogin?"GitHub 登录":name,20,Ink,true,true)),Flag("等待授权",Orange)),
                     Below(Help("将设备码填到 github.com/login/device，确认后客户端会自动登录。"),16),
                     Below(Box(Columns("* a",Right(field,14),Btn("复制设备码",delegate{
                         if(TryCopy(code))Notify("已复制设备码，请在 GitHub 页面粘贴。");
@@ -178,15 +183,15 @@ namespace RCFRP
                 {
                     var connect=name==""?null:RunBtn("接入组织",()=>StartLogin(null),"Accent","arrow","account.connect");
                     return V(warning,Card(V(Columns("* a",Right(T("@"+GitHub.S("Login"),23,Ink,true,true)),Badge("GitHub 已登录",Green,Mint)),
-                        Below(Help("GitHub ID   "+GitHub.S("ID")+"     /     登录服务   "+GitHub.S("Provider")),8),
+                        Below(Help("GitHub ID   "+GitHub.S("ID")+(UnifiedLogin?"":"     /     登录服务   "+GitHub.S("Provider"))),8),
                         Below(Help("登录凭证已在此设备加密保存"+LoginExpiry()+"。接入受信任的组织时会自动识别身份。"),8))),
                         Below(Card(V(T(name==""?"选择组织":name,20,Ink,true,true),Below(Help("组织会确认你的等级和管理权限。之前已启用的隧道会尝试重新连接。")),
                             Below(Flow(connect,pick),15))),14),Below(Flow(exit,forget),15));
                 }
-                var login=name==""?Btn("登录 GitHub",PickLoginService,"Accent","arrow","oauth.login"):
+                var login=name==""&&!UnifiedLogin?Btn("登录 GitHub",PickLoginService,"Accent","arrow","oauth.login"):
                     RunBtn("登录 GitHub",()=>StartLogin(null,true),"Accent","arrow","oauth.login");
                 var join=name==""?null:RunBtn("登录并接入",()=>StartLogin(null),"Button",null,"account.connect");
-                return V(warning,Empty("登录 GitHub",name==""?
+                return V(warning,Empty("登录 GitHub",UnifiedLogin?"使用 GitHub 登录，客户端会加密保存登录凭证。接入 Hub 时自动识别你的账号和设备。":name==""?
                     "首次使用请选取管理员提供的 .rcorg 作为登录服务。可以先保存身份，稍后再接入组织。":
                     "登录服务   "+name+"    /    "+Account.S("Site")+"\n仅授权公开身份，登录凭证会加密保存在当前 Windows 账号下。",Flow(login,join,pick)),
                     Below(Card(V(T("只想连接朋友的服务",18,Ink,true),Below(Help("普通地址可以直接填进原应用。Minecraft 玩家只需在多人游戏中添加服务器地址。")))),16));

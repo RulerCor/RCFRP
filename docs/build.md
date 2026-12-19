@@ -66,6 +66,10 @@ git clone -b main 'archives/<version-commit>/history.bundle' restored
 go run ./cmd/verify --online
 ```
 
+官方发行使用 `-OfficialInvite <public-login.rcorg>` 固定 GitHub 登录服务。此文件只包含公开地址和证书，可随发行包分发。自建发行可以省略此参数，继续由本组织提供登录服务。
+
+Official builds use `-OfficialInvite <public-login.rcorg>` to pin the GitHub sign-in service. This file contains only public endpoints and certificates. Independent builds can omit the option and choose their own issuer.
+
 独立发行者应在受保护目录中用 `go run ./cmd/sign init <new-key.dpapi> <new-public.txt>` 生成自己的密钥对，两个路径必须不存在。仅在自己的分支中配置自己的 `internal/update/release.pub`、项目标识和发行源。镜像官方签名发行包无需签名密钥。自建中继同样不需要签名密钥。
 
 Independent distributors can use the initialization command above with two unused private-directory paths. Configure a separate public key, identity and release source in the fork. Mirroring official releases and self-hosting relays require no signing key.

@@ -35,6 +35,10 @@ type identities struct {
 	tickets map[string]identityTicket
 }
 type party struct{ Fingerprint string }
+type joinRequest struct {
+	Fingerprint string
+	Device      string `json:",omitempty"`
+}
 
 var fingerprint = regexp.MustCompile("^[0-9a-f]{64}$")
 
@@ -169,6 +173,11 @@ func (s *Server) configureIdentity(dir string) error {
 }
 
 func (s *Server) configureProvider() error {
+	if s.cfg.Issuer != nil {
+		var e error
+		s.issuer, e = NewClient(*s.cfg.Issuer)
+		return e
+	}
 	path := os.Getenv("RCFRP_GITHUB_ISSUER_FILE")
 	if path == "" {
 		return nil
@@ -183,12 +192,12 @@ func (s *Server) configureProvider() error {
 	}
 	return e
 }
-func (s *Server) join(ctx context.Context, secret, source string) (SignIn, error) {
+func (s *Server) join(ctx context.Context, secret, source, device string) (SignIn, error) {
 	audience := s.cfg.Network.issuer()
 	var u GitHubUser
 	var err error
 	switch {
-	case source == audience:
+	case source == audience && s.issuer == nil:
 		u, err = s.identity.redeem(hash(secret), audience)
 	case s.issuer != nil && source == s.issuer.network.issuer():
 		err = s.issuer.call(ctx, secret, "github/redeem", party{audience}, &u)
@@ -198,7 +207,7 @@ func (s *Server) join(ctx context.Context, secret, source string) (SignIn, error
 	if err != nil || u.ID <= 0 || !validLogin.MatchString(u.Login) || u.Expires <= time.Now().Unix() {
 		return SignIn{}, errors.New("一次性接入凭证无效或已过期，请重新接入")
 	}
-	return s.hub.login(u.ID, u.Login)
+	return s.hub.loginDevice(u.ID, u.Login, device)
 }
 
 func (c *Client) BeginGitHub(ctx context.Context) (Code, error) { return c.begin(ctx, "github/login") }
@@ -223,6 +232,10 @@ func (c *Client) LogoutGitHub(ctx context.Context, k string) error {
 // Join sends only a short-lived, one-use exchange code to the destination.
 // The reusable credential is sent only to its original pinned login service.
 func (c *Client) Join(ctx context.Context, source *Client, session string) (SignIn, error) {
+	return c.JoinDevice(ctx, source, session, "")
+}
+
+func (c *Client) JoinDevice(ctx context.Context, source *Client, session, device string) (SignIn, error) {
 	var grant Permit
 	if e := source.call(ctx, session, "github/grant", party{c.network.issuer()}, &grant); e != nil {
 		return SignIn{}, e
@@ -231,7 +244,13 @@ func (c *Client) Join(ctx context.Context, source *Client, session string) (Sign
 		return SignIn{}, errors.New("登录服务未提供有效的接入凭证")
 	}
 	var v SignIn
-	e := c.call(ctx, grant.Key, "github/join", party{source.network.issuer()}, &v)
+	in := joinRequest{Fingerprint: source.network.issuer(), Device: device}
+	e := c.call(ctx, grant.Key, "github/join", in, &v)
+	// v0.6.0–v0.6.1 reject unknown fields before redeeming the grant.
+	if device != "" && e != nil && e.Error() == "数据格式不正确" {
+		in.Device = ""
+		e = c.call(ctx, grant.Key, "github/join", in, &v)
+	}
 	if errors.Is(e, ErrSession) {
 		e = errors.New("目标组织不支持已保存的 GitHub 身份，请使用该组织的登录服务")
 	}

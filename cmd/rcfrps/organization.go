@@ -20,8 +20,19 @@ import (
 func init() {
 	org := &cobra.Command{Use: "organization", Short: "Operate a self-hosted GitHub OAuth network"}
 	var q cluster.Setup
-	var output string
+	var output, issuerPath string
 	pack := &cobra.Command{Use: "bundle", Args: cobra.NoArgs, Short: "Create an organization invitation and separate server configurations", RunE: func(cmd *cobra.Command, args []string) error {
+		if issuerPath != "" {
+			raw, err := update.Read(issuerPath, 256<<10)
+			if err != nil {
+				return err
+			}
+			var issuer cluster.Network
+			if err := cluster.Decode(raw, &issuer); err != nil {
+				return fmt.Errorf("read identity issuer: %w", err)
+			}
+			q.Issuer = &issuer
+		}
 		b, err := cluster.Bundle(q)
 		if err != nil {
 			return err
@@ -48,6 +59,8 @@ func init() {
 	f.StringVar(&q.Pool, "pool", "20000-20099", "available public TCP and UDP port ranges")
 	f.Int64Var(&q.OwnerID, "owner", 0, "numeric GitHub owner ID")
 	f.StringVar(&q.ClientID, "client-id", "", "public GitHub OAuth client ID with device flow enabled")
+	f.StringVar(&issuerPath, "issuer", "", "trusted GitHub identity service's public .rcorg file")
+	pack.MarkFlagsMutuallyExclusive("client-id", "issuer")
 	f.StringVar(&output, "output", "organization.zip", "new private ZIP file")
 	load := func() (cluster.Config, error) {
 		var cfg cluster.Config

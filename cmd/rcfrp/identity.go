@@ -4,11 +4,31 @@ package main
 import (
 	"context"
 	"crypto/rand"
+	"encoding/base64"
 	"errors"
 	"time"
 
 	"github.com/RulerCor/RCFRP/internal/cluster"
 )
+
+const officialName = "RCFRP OFFICIAL"
+
+// Official distributions pin the public invitation at build time. A
+// self-hosted build may leave it unset and pick its own issuer as before.
+var officialInvitation string
+
+func officialNetwork() *cluster.Network {
+	if officialInvitation == "" {
+		return nil
+	}
+	raw, e := base64.StdEncoding.DecodeString(officialInvitation)
+	var n cluster.Network
+	if e != nil || cluster.Decode(raw, &n) != nil || n.Validate() != nil {
+		return nil
+	}
+	n.Name = officialName
+	return &n
+}
 
 // Kept inside the same OS-protected record as the device identifier. The
 // provider stays pinned even if a different invitation is opened later.
@@ -30,6 +50,9 @@ func (a *orgSession) githubView() any {
 }
 
 func defaultNetwork() *cluster.Network {
+	if officialInvitation != "" {
+		return officialNetwork()
+	}
 	// An optional public invitation next to a portable client is a suggestion.
 	// Nothing is sent or published until the person chooses to sign in.
 	raw, e := readImport("organization.rcorg")
@@ -53,7 +76,7 @@ func (r *router) connectIdentity(ctx context.Context, current *orgSession, c *cl
 		return e
 	}
 	defer issuer.Close()
-	result, e := c.Join(ctx, issuer, g.Session)
+	result, e := c.JoinDevice(ctx, issuer, g.Session, current.Device)
 	if e != nil {
 		if errors.Is(e, cluster.ErrSession) {
 			r.mu.Lock()
@@ -114,6 +137,13 @@ func (r *router) login(ctx context.Context, network *cluster.Network, personalOn
 		device = current.Device
 	}
 	r.mu.Unlock()
+	official := officialNetwork()
+	if officialInvitation != "" && official == nil {
+		return errors.New("统一 GitHub 登录服务的证书不可用，请更新 RCFRP")
+	}
+	if official != nil && (network == nil || network.SameIssuer(*official)) {
+		network = official
+	}
 	if network == nil {
 		return errors.New("请先选择登录服务的 .rcorg 文件")
 	}
@@ -121,7 +151,7 @@ func (r *router) login(ctx context.Context, network *cluster.Network, personalOn
 	if e != nil {
 		return e
 	}
-	if cached.valid() {
+	if cached.valid() && (official == nil || cached.Provider.SameIssuer(*official)) {
 		if personalOnly {
 			c.Close()
 			return nil
@@ -132,28 +162,41 @@ func (r *router) login(ctx context.Context, network *cluster.Network, personalOn
 		}
 		return e
 	}
-	code, e := c.BeginGitHub(ctx)
-	legacy := errors.Is(e, cluster.ErrSession)
+	provider := *network
+	if official != nil {
+		provider = *official
+	}
+	loginClient, e := cluster.NewClient(provider)
+	if e != nil {
+		c.Close()
+		return e
+	}
+	code, e := loginClient.BeginGitHub(ctx)
+	legacy := official == nil && errors.Is(e, cluster.ErrSession)
 	if legacy {
 		if personalOnly {
 			c.Close()
+			loginClient.Close()
 			return errors.New("此登录服务需要升级到 0.6.0 才能保存独立身份")
 		}
-		code, e = c.Begin(ctx)
+		code, e = loginClient.Begin(ctx)
 	}
 	if e != nil {
 		c.Close()
+		loginClient.Close()
 		return e
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.org != current || r.draining {
 		c.Close()
+		loginClient.Close()
 		return errors.New("请重新开始登录")
 	}
 	v := savedLogin{Access: cluster.Access{Network: *network}, Device: device}
 	if e = persistLogin(v); e != nil {
 		c.Close()
+		loginClient.Close()
 		return errors.New("无法保存登录服务，请检查目录权限")
 	}
 	if current != nil {
@@ -163,11 +206,12 @@ func (r *router) login(ctx context.Context, network *cluster.Network, personalOn
 	a := &orgSession{savedLogin: v, client: c, code: code, cancel: cancel, expires: time.Now().Add(time.Duration(code.Seconds) * time.Second)}
 	r.org = a
 	r.accountError = ""
-	go r.awaitLogin(life, a, code, personalOnly, legacy)
+	go r.awaitLogin(life, a, loginClient, provider, code, personalOnly, legacy)
 	return nil
 }
 
-func (r *router) awaitLogin(ctx context.Context, a *orgSession, code cluster.Code, personalOnly, legacy bool) {
+func (r *router) awaitLogin(ctx context.Context, a *orgSession, loginClient *cluster.Client, provider cluster.Network, code cluster.Code, personalOnly, legacy bool) {
+	defer loginClient.Close()
 	var result cluster.SignIn
 	var e error
 	retries := 0
@@ -177,9 +221,9 @@ func (r *router) awaitLogin(ctx context.Context, a *orgSession, code cluster.Cod
 			e = errors.New("登录已取消或过期，请重新授权")
 		case <-time.After(time.Duration(code.Interval) * time.Second):
 			if legacy {
-				result, e = a.client.Poll(ctx, code.Handle)
+				result, e = loginClient.Poll(ctx, code.Handle)
 			} else {
-				result, e = a.client.PollGitHub(ctx, code.Handle)
+				result, e = loginClient.PollGitHub(ctx, code.Handle)
 			}
 		}
 		// A brief client network interruption should not discard a valid
@@ -198,7 +242,7 @@ func (r *router) awaitLogin(ctx context.Context, a *orgSession, code cluster.Cod
 		defer func() {
 			clear, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 			defer cancel()
-			_ = a.client.CancelGitHub(clear, code.Handle)
+			_ = loginClient.CancelGitHub(clear, code.Handle)
 		}()
 	}
 	if e == nil && (!ticketID.MatchString(result.Session) || result.User.ID <= 0 || result.User.Login == "") {
@@ -207,13 +251,13 @@ func (r *router) awaitLogin(ctx context.Context, a *orgSession, code cluster.Cod
 	var g *savedGitHub
 	org := result
 	if !legacy && e == nil {
-		g = &savedGitHub{Provider: a.Network, Session: result.Session, User: cluster.GitHubUser{ID: result.User.ID, Login: result.User.Login, Expires: result.Expires}}
+		g = &savedGitHub{Provider: provider, Session: result.Session, User: cluster.GitHubUser{ID: result.User.ID, Login: result.User.Login, Expires: result.Expires}}
 		org = cluster.SignIn{}
 		if !g.valid() {
 			g = nil
 			e = errors.New("登录服务返回的凭证无效")
 		} else if !personalOnly {
-			org, e = a.client.Join(ctx, a.client, g.Session)
+			org, e = a.client.JoinDevice(ctx, loginClient, g.Session, a.Device)
 			if e == nil && (!ticketID.MatchString(org.Session) || org.User.ID != g.User.ID) {
 				e = errors.New("组织返回的身份与当前账号不符")
 			}
@@ -247,7 +291,7 @@ func (r *router) awaitLogin(ctx context.Context, a *orgSession, code cluster.Cod
 		_ = revokeLogin(a.client, org.Session, false)
 	}
 	if !legacy && !keepIdentity && ticketID.MatchString(result.Session) {
-		_ = revokeLogin(a.client, result.Session, true)
+		_ = revokeLogin(loginClient, result.Session, true)
 	}
 	if keepOrg {
 		_ = r.refreshOrg(r.ctx)

@@ -159,6 +159,9 @@ func (r *router) join(b network) error {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if !r.canPublishLocked() {
+		return errors.New("请先在「账号与用量」登录 GitHub")
+	}
 	base := len(r.nodes)
 	if r.changing || r.draining {
 		return errors.New("客户端正在更新")

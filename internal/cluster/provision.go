@@ -24,6 +24,7 @@ type Setup struct {
 	Name, Hosts, Pool, ClientID string
 	OwnerID                     int64
 	Control                     int
+	Issuer                      *Network `json:",omitempty"`
 }
 type Config struct {
 	Network    Network
@@ -35,6 +36,7 @@ type Config struct {
 	Peers    map[int]string `json:",omitempty"`
 	ClientID string         `json:",omitempty"`
 	OwnerID  int64          `json:",omitempty"`
+	Issuer   *Network       `json:",omitempty"`
 }
 
 var clientIDPattern = regexp.MustCompile(`^[A-Za-z0-9]{16,40}$`)
@@ -52,15 +54,22 @@ func (c Config) Validate() error {
 		}
 	}
 	if c.Index == 0 {
-		if c.OwnerID <= 0 || !clientIDPattern.MatchString(c.ClientID) || len(c.Peers) != len(c.Network.Nodes)-1 {
+		if c.OwnerID <= 0 || len(c.Peers) != len(c.Network.Nodes)-1 {
 			return errors.New("invalid owner, GitHub OAuth client or control peers")
+		}
+		if c.Issuer == nil {
+			if !clientIDPattern.MatchString(c.ClientID) {
+				return errors.New("invalid GitHub OAuth client")
+			}
+		} else if c.ClientID != "" || c.Issuer.Validate() != nil || c.Network.SameIssuer(*c.Issuer) {
+			return errors.New("invalid external GitHub identity provider")
 		}
 		for i := 1; i < len(c.Network.Nodes); i++ {
 			if !validID.MatchString(c.Peers[i]) {
 				return errors.New("missing relay grant")
 			}
 		}
-	} else if c.OwnerID != 0 || len(c.Peers) != 0 || c.ClientID != "" || !validID.MatchString(c.PeerKey) {
+	} else if c.OwnerID != 0 || len(c.Peers) != 0 || c.ClientID != "" || c.Issuer != nil || !validID.MatchString(c.PeerKey) {
 		return errors.New("invalid follower")
 	}
 	_, err := c.key()
@@ -76,7 +85,7 @@ func (c Config) key() (tls.Certificate, error) {
 	return tls.X509KeyPair(leaf, []byte(c.PrivateKey))
 }
 func Provision(q Setup) ([]Config, error) {
-	if !clientIDPattern.MatchString(q.ClientID) || q.OwnerID < 1 {
+	if q.OwnerID < 1 || q.Issuer == nil && !clientIDPattern.MatchString(q.ClientID) {
 		return nil, errors.New("请填写 OAuth 应用的公开 Client ID 和 Owner 的 GitHub 数字 ID")
 	}
 	if _, e := Ports(q.Pool, q.Control); e != nil {
@@ -88,7 +97,7 @@ func Provision(q Setup) ([]Config, error) {
 	}
 	v := Network{Schema: 1, Name: strings.TrimSpace(q.Name)}
 	c := make([]Config, len(hosts))
-	c[0] = Config{ClientID: q.ClientID, OwnerID: q.OwnerID, Peers: map[int]string{}}
+	c[0] = Config{ClientID: q.ClientID, OwnerID: q.OwnerID, Peers: map[int]string{}, Issuer: q.Issuer}
 	for i, h := range hosts {
 		h = strings.TrimSpace(h)
 		ip := net.ParseIP(h)

@@ -13,9 +13,11 @@
 4. 启用后会回到「隧道」并选中对应的隧道。核对注册结果和本机监听状态，再复制地址。需要更换接入文件或查看中继时，打开「接入与中继」。公开前还需检查云防火墙、主机防火墙、应用认证及外部访问。公网侧流量的加密取决于应用，HTTP 或普通游戏协议不会自动变成 HTTPS。
 5. 「账号与用量」显示当前身份、额度和占用。暂停保留端口与名额，归档后释放。设备丢失后可在新设备登录，确认释放原设备的名额。旧端口有可能被重新分配，请停止传播过期地址。
 
+手动新建隧道时，先选节点，再填写名称和本机端口。Hub 自动提供可分配的公网端口。点击「更换节点」可保留表单内容，来源限制与 PROXY protocol 在「高级设置」中。套餐限一条隧道时仅支持单节点。支持多节点的套餐可为同一条隧道选同组中继。
+
 ### 在桌面端保存账号
 
-- 想先登录时，打开「账号与用量 → 登录 GitHub」。组织安装包会随附公开的 `organization.rcorg`。安装时保留预览选项即可记住登录服务。便携版读取工作目录中的同名文件。没有预设登录服务的通用版，首次选择受信任的公开邀请即可。登录只保存身份，接入前不会向目标组织申请成员资格或开通隧道。
+- 想先登录时，打开「账号与用量 → 登录 GitHub」。官方客户端已预设统一的 GitHub 登录服务，可直接登录。自建发行可通过安装包随附的公开 `organization.rcorg` 或首次选择受信任的邀请来指定登录服务。登录只保存身份，接入前不会向目标组织申请成员资格或开通隧道。
 - 核对 GitHub 账号和应用。授权完成后，窗口会显示用户名和数字 ID。选择「接入组织」，或者打开另一份邀请并确认。信任该登录服务的组织会自动识别账号，并按自己的审批、等级和管理员规则处理。登录凭证过期、已被撤销或换电脑后，需要重新授权。旧版只保存了组织会话，升级会保留会话。要保存独立登录，可以在方便断开连接时退出旧会话再登录一次。
 - 「断开组织」停止本机的组织隧道，保留账号与隧道配置。之后接入同一组织时，之前已启用的隧道会尝试重新连接。「退出 GitHub」会同时注销本机的身份凭证和当前组织会话。仅清除本机登录不会远程注销会话。每次操作只影响当前工作目录。
 - Windows 用当前用户的 DPAPI 加密工作目录中的 `.rcfrp-account/login`。Linux 使用权限为 0600 的文件。客户端保存的是登录服务签发的凭证。GitHub 访问令牌只用于读取公开身份，随后丢弃。独立登录与组织会话各自有效 30 天，每类每账号最多保留 12 份。账号凭证不能直接调用组织管理接口。
@@ -40,15 +42,15 @@
 
 第一台中继兼任 Hub，统一负责 GitHub 登录、权限、节点状态、端口和配额。每个节点独立接受流量。使用相同版本的 Linux amd64 或 arm64 程序，固定 IPv4，带有 systemd、iproute2 及 `/usr/bin/systemctl`。保证系统时间正确。组织主节点需要能访问 `github.com` 和 `api.github.com` 的 HTTPS 服务。
 
-1. 在 [GitHub Developer settings](https://github.com/settings/developers) 注册本组织的 OAuth App，启用 Device Flow。主页填写组织信任的项目地址，回调地址可填写 `http://127.0.0.1:17890/oauth/callback`，设备流程不使用回调。只需公开 Client ID，无需分发 Client Secret。可用 `gh api user --jq .id` 查看当前 GitHub 数字 ID。
-2. 在「账号与用量 → 搭建组织」输入组织名称、中继 IPv4、Owner 数字 ID、Client ID、控制端口和服务端口池。也可在空的私密目录内通过命令生成。示例使用保留的文档 IP，请替换。控制端口和 17890 必须与业务池分离，避开现有服务、临时出站端口及管理端口。
+1. 在官方客户端的「账号与用量 → 搭建组织」生成部署包时会预设统一登录服务。填写组织名称、中继 IPv4、Owner 数字 ID、控制端口及服务端口池。可用 `gh api user --jq .id` 查看当前 GitHub 数字 ID。
+2. 命令行生成部署包时，使用 `--issuer` 指定管理员核实过的公开登录服务邀请。独立运营登录服务时，在 GitHub 注册 OAuth App 并启用 Device Flow，使用 `--client-id` 传入公开 Client ID。示例使用保留的文档 IP，请替换。控制端口和 17890 必须与业务池分离。
 
 ```sh
 umask 077
 ./rcfrps organization bundle --name Studio \
   --nodes 192.0.2.10,192.0.2.11 --control 18443 \
   --pool 20000-20099 --owner "$GITHUB_OWNER_ID" \
-  --client-id "$GITHUB_OAUTH_CLIENT_ID" --output organization.zip
+  --issuer public-login.rcorg --output organization.zip
 ```
 
 3. 在可信机器解压。用 `rcfrp -validate-network organization.rcorg` 离线核对组织标识和节点数量。每个 `server-N/` 只发给对应的服务器，将已验证的同架构 `rcfrps` 放在里面。节点配置、部署 ZIP 和备份都含凭据。不要放在公共仓库、共享盘或可被下载的网站目录。向成员只分发 `organization.rcorg`，它包含公开节点地址和固定证书。
@@ -80,9 +82,9 @@ printf '%s' '{"Action":"refresh"}' | ./rcfrp -ctl organization
 
 ### 可选的 Hub 设置
 
-默认只信任自己签发的 GitHub 身份。若多个组织共同运营一个登录服务，各目标 Hub 可将 `RCFRP_GITHUB_ISSUER_FILE` 指向该服务的公开 `.rcorg` 文件。文件必须由运维人员核实并固定，且允许 systemd 服务读取。信任该服务意味着它能为包括 Owner 在内的数字 ID 证明身份，只有信任其运营和安全措施时才设置。普通成员无法通过导入文件为 Hub 增加信任。未建立信任时，请退出当前 GitHub 登录，用目标组织的邀请重新授权。
+已有自建 Hub 接入官方客户端前需先升级，并将 `RCFRP_GITHUB_ISSUER_FILE` 指向管理员核实过的统一登录服务公开邀请。文件必须允许 systemd 服务读取。新部署包可用 `Issuer` 配置项预设该信任。登录服务能为包括 Owner 在内的数字 ID 证明身份，信任关系由 Hub 的运维人员设置。
 
-每次接入时，客户端只把可复用凭证交给原登录服务。目标 Hub 得到的是绑定其完整证书指纹、45 秒有效、仅限一次的交换码。目标 Hub 向它预设的登录服务核实身份，自己决定成员资格、权限和配额。Hub 在 `github-logins.json` 保存身份、到期时间和凭证摘要。撤销组织会话不会删除独立登录，若丢失设备需阻止再次接入，应同时停用该成员。
+每次接入时，客户端只把可复用凭证交给原登录服务。目标 Hub 得到的是绑定自身证书、45 秒有效、仅限一次的交换码。它向预设的登录服务核实身份，按数字 ID 和客户端设备 ID 保存会话摘要，自己决定成员资格、权限和配额。登录服务在 `github-logins.json` 保存身份、到期时间和凭证摘要。撤销组织会话不会删除独立登录，若丢失设备需阻止再次接入，应同时停用该成员。
 
 多节点 Hub 可临时设置 `RCFRP_OWNER_JAVA_PORT=25565`，为当前组织 Owner 保留一个 TCP 入口。默认关闭。该端口必须在普通池外，避开控制端口及 17890，并在各中继可用。它优先占一个隧道名额，遵守 Owner 自定义的带宽和流量额度。提前配置同一端口的云与主机防火墙。修改前先在 Hub 目录离线检查，以下为示例。
 
@@ -127,9 +129,9 @@ Owner 可暂停某一台节点的新隧道注册。已有登记仍接受应用�
 <a id="english"></a>
 ## English
 
-**Saved GitHub sign-in** is available before enrollment in v0.6.0. Place the public invitation beside Setup or the portable client, or select it once as the trusted login service. Choose sign in first, then connect, or sign in and join from an invitation. A busy clipboard leaves the code selectable. You can still open the official page and type the code. Disconnecting keeps the personal login while stopping managed tunnels. Previously enabled tunnels can reconnect on rejoining. Sign out to invalidate both credentials on this device. A local erase alone cannot invalidate server records. Older organization sessions are preserved and need one new authorization to save a separate identity.
+**Saved GitHub sign-in** works before enrollment. The official client has a built-in sign-in service. Independent builds can use a trusted invitation for sign-in. Choose sign in first, then connect, or sign in and join from an invitation. A busy clipboard leaves the code selectable. You can still open the official page and type the code. Disconnecting keeps the personal login while stopping managed tunnels. Previously enabled tunnels can reconnect on rejoining. Sign out to invalidate both credentials on this device. A local erase alone cannot invalidate server records. Older organization sessions are preserved and need one new authorization to save a separate identity.
 
-**Operating a shared login service** is optional. A Hub trusts only its own issuer by default. A Hub operator may pin one additional public invitation with `RCFRP_GITHUB_ISSUER_FILE`. The issuer is trusted for all identities, including the Owner. Verify the file independently and protect it against changes. The desktop sends its reusable credential only to its original service. Each destination receives a one-use grant bound to its full certificate fingerprint for 45 seconds. Sign-in records use hashed credentials in `github-logins.json`. Personal credentials and organization sessions have separate 30-day lifetimes and 12-session caps. To deny re-entry after device loss, disable the member as well as revoking sessions.
+**Operating a shared login service.** An existing self-hosted Hub needs an update and `RCFRP_GITHUB_ISSUER_FILE` pointing to the verified public issuer invitation to accept sign-in from the official client. A new deployment can set this with the `Issuer` config field. The Hub trusts the issuer for all identities, including the Owner. The desktop sends its reusable credential only to the sign-in service. A destination receives a one-use grant bound to its certificate for 45 seconds. The Hub records the numeric GitHub ID, device ID and a session digest. Personal credentials and organization sessions have separate 30-day lifetimes and 12-session caps. To deny re-entry after device loss, disable the member as well as revoking sessions.
 
 **A temporary Owner reservation** can be enabled on a multi-node Hub with `RCFRP_OWNER_JAVA_PORT=25565`. Select a free TCP port outside the pool and control ports. Check the setting offline with `organization verify`, then restart the Hub during maintenance with the same environment. This counts as one prioritized slot and respects custom limits. Only the Owner sees the paused preset. Start on the publishing computer with the game listening on `127.0.0.1:25565`. Only one Owner session can publish it at a time. Stop before switching computers. Remove the setting and restart to withdraw it.
 
@@ -137,7 +139,7 @@ Owner 可暂停某一台节点的新隧道注册。已有登记仍接受应用�
 
 For Java protocols 766–775 the publishing host scores each registered path by smoothed downstream Mbps plus three times the number of active and pending sessions, with a one-point preference for the current path. A native transfer reserves a slot for five seconds. Status pings, transfer reconnects and unknown protocol versions stay on the incoming relay. Existing sessions remain on a single link. A generated `sslip.io` address depends on external DNS and the first relay. Use a replacement address if that relay fails. Generic TCP and UDP clients may always use an individual direct endpoint. Optional `.rcroute` routing requires RCFRP on the visitor device.
 
-**Administrators** register an OAuth App for device flow and prepare Linux relays with stable IPv4 addresses and systemd. See [the installation commands](#deploy). Use the public Client ID and numeric owner ID. No client secret is required. Protect the private ZIP and put only the matching `server-N/` and verified relay binary on each server. Install the primary first. Allow the control TCP port and required application ports in both firewall layers. Leave unrelated ports closed. The example pool uses 100 ports. Comma-separated inclusive ranges are accepted. The service only listens on assigned business ports while published.
+**Administrators** prepare Linux relays with stable IPv4 addresses and systemd. The official desktop deployment wizard configures the shared login service. The bundle CLI also supports `--issuer`. To operate an independent sign-in service, register an OAuth App for device flow and supply its public Client ID. Set the numeric owner ID in both cases. Protect the private ZIP and put only the matching `server-N/` and verified relay binary on each server. Install the primary first. Allow the control TCP port and required application ports in both firewall layers. See [the installation commands](#deploy).
 
 Share `organization.rcorg` with publishers. It contains node addresses and pinned certificates. Publishers review it in the Windows client and enter the device code only at [GitHub](https://github.com/login/device). The coordinator requests public identity only, reads the numeric ID and login, and discards the GitHub token. Membership and roles are local to this deployment. By default, new accounts require approval. Only owners can change plans, assign administrators and enable automatic approval. Administrators can approve members, set plans, disable accounts, revoke sessions and reclaim assignments. Keep the last 200 audit entries. Device sessions last 30 days with up to 12 per account. Windows uses user-bound DPAPI and Linux uses mode 0600.
 

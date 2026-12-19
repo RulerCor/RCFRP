@@ -87,7 +87,9 @@ func TestPairingWorkflow(t *testing.T) {
 	cmd.Stderr = os.Stdout
 	check(t, cmd.Start())
 	defer func() { cancel(); cmd.Wait() }()
-	wait(t, r.nodes[0].up)
+	if r.nodes[0].up() {
+		t.Fatal("registered a listener before activation")
+	}
 	l, e := net.Listen("tcp4", "127.0.0.1:0")
 	check(t, e)
 	defer l.Close()
@@ -101,6 +103,7 @@ func TestPairingWorkflow(t *testing.T) {
 	p := profile{Name: "Preview", Mode: "tcp", Port: l.Addr().(*net.TCPAddr).Port, Edges: []string{r.nodes[0].key()}}
 	check(t, r.apply(change{Version: 1, Action: "save", Item: p}))
 	check(t, r.apply(change{Version: 2, Action: "start", Item: r.book.Current.Items[0]}))
+	wait(t, r.nodes[0].up)
 	c, e := net.DialTimeout("tcp", p.Edges[0], time.Second)
 	check(t, e)
 	defer c.Close()

@@ -117,6 +117,11 @@ func runServer(cfg *v1.ServerConfig) (err error) {
 		log.Infof("frps uses command line arguments for config")
 	}
 
+	stop, err := observe(cfg.BindPort)
+	if err != nil {
+		return err
+	}
+	defer stop()
 	svr, err := server.NewService(cfg)
 	if err != nil {
 		return err

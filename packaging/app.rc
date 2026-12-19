@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: Apache-2.0
+1 ICON "cmd/rcfrp/panel/icon.ico"
+1 VERSIONINFO
+FILEVERSION FILE_VERSION
+PRODUCTVERSION FILE_VERSION
+FILEFLAGSMASK 0x3fL
+FILEFLAGS 0x0L
+FILEOS 0x40004L
+FILETYPE 0x1L
+FILESUBTYPE 0x0L
+BEGIN
+ BLOCK "StringFileInfo"
+ BEGIN
+  BLOCK "040904B0"
+  BEGIN
+   VALUE "CompanyName", "RulerCor"
+   VALUE "FileDescription", "RCFRP"
+   VALUE "FileVersion", VERSION_TEXT
+   VALUE "InternalName", "RCFRP"
+   VALUE "OriginalFilename", "RCFRP.exe"
+   VALUE "ProductName", "RCFRP"
+   VALUE "ProductVersion", VERSION_TEXT
+  END
+ END
+ BLOCK "VarFileInfo"
+ BEGIN
+  VALUE "Translation", 0x409, 1200
+ END
+END

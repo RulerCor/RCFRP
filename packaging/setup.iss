@@ -13,17 +13,51 @@ PrivilegesRequired=lowest
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 DisableWelcomePage=yes
+DisableReadyPage=yes
+WizardStyle=modern
+ChangesAssociations=yes
+SetupIconFile=..\cmd\rcfrp\panel\icon.ico
 ArchitecturesAllowed=x64compatible
 OutputDir=..\dist\release
 OutputBaseFilename=RCFRP-v{#ReleaseVersion}-Windows-x64-Setup
 Compression=lzma2
 SolidCompression=yes
-CloseApplications=yes
+AppMutex=RCFRP.Client.LocalConsole
+CloseApplications=no
 RestartApplications=no
 UninstallDisplayIcon={app}\RCFRP.exe
+[Messages]
+SetupAppRunningError=%1 正在使用。请在方便中断连接时从托盘退出客户端，再继续安装。取消安装不会影响现有连接。
+UninstallAppRunningError=请先从托盘退出 %1，再继续卸载。
+SetupWindowTitle=安装 %1
+WizardSelectTasks=安装 RCFRP
+SelectTasksDesc=选择你习惯的启动方式
+SelectTasksLabel2=安装到当前用户目录。已有的网络、隧道和历史配置会保留。
+ButtonInstall=安装(&I)
+ButtonNext=下一步(&N)
+ButtonBack=上一步(&B)
+ButtonCancel=取消
+ButtonFinish=完成
+WizardInstalling=正在安装
+InstallingLabel=正在安装 [name]，请稍候。
+FinishedHeadingLabel=RCFRP 已安装
+FinishedLabel=左键单击托盘图标打开面板，右键可以快速管理隧道。%n%n首次使用时，可以直接双击组织发来的接入文件。
+FinishedLabelNoIcons=RCFRP 已安装。请在安装目录中打开 RCFRP.exe。
+ClickFinish=点击「完成」启动客户端。
 [Tasks]
-Name: startup; Description: "Start RCFRP when I sign in"
-Name: desktop; Description: "Create a desktop shortcut"
+Name: startup; Description: "登录 Windows 时在托盘启动"
+Name: desktop; Description: "在桌面创建快捷方式"
+Name: associate; Description: "双击打开组织接入文件和多入口访问文件"
+Name: review; Description: "安装后预览同目录的 client.rcfrp，确认后加入组织"; Check: HasNetworkFile
+[Registry]
+Root: HKCU; Subkey: "Software\Classes\.rcfrp"; ValueType: string; ValueData: "RCFRP.Network"; Tasks: associate; Flags: uninsdeletevalue uninsdeletekeyifempty
+Root: HKCU; Subkey: "Software\Classes\.rcroute"; ValueType: string; ValueData: "RCFRP.Route"; Tasks: associate; Flags: uninsdeletevalue uninsdeletekeyifempty
+Root: HKCU; Subkey: "Software\Classes\RCFRP.Network"; ValueType: string; ValueData: "RCFRP 组织网络"; Tasks: associate; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\RCFRP.Network\DefaultIcon"; ValueType: string; ValueData: """{app}\RCFRP.exe"",0"; Tasks: associate
+Root: HKCU; Subkey: "Software\Classes\RCFRP.Network\shell\open\command"; ValueType: string; ValueData: """{app}\RCFRP.exe"" -open-file ""%1"""; Tasks: associate
+Root: HKCU; Subkey: "Software\Classes\RCFRP.Route"; ValueType: string; ValueData: "RCFRP 多入口访问"; Tasks: associate; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\RCFRP.Route\DefaultIcon"; ValueType: string; ValueData: """{app}\RCFRP.exe"",0"; Tasks: associate
+Root: HKCU; Subkey: "Software\Classes\RCFRP.Route\shell\open\command"; ValueType: string; ValueData: """{app}\RCFRP.exe"" -open-file ""%1"""; Tasks: associate
 [Files]
 Source: "..\dist\RCFRP.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"
@@ -33,8 +67,21 @@ Source: "stop.cmd"; DestDir: "{app}"
 Name: "{userprograms}\RCFRP\RCFRP"; Filename: "{app}\RCFRP.exe"; WorkingDir: "{app}"; Parameters: "-open"
 Name: "{userdesktop}\RCFRP"; Filename: "{app}\RCFRP.exe"; WorkingDir: "{app}"; Parameters: "-open"; Tasks: desktop
 Name: "{userprograms}\RCFRP\Stop RCFRP"; Filename: "{app}\stop.cmd"; Flags: runminimized
-Name: "{userstartup}\RCFRP"; Filename: "{app}\RCFRP.exe"; WorkingDir: "{app}"; Tasks: startup
+Name: "{userstartup}\RCFRP"; Filename: "{app}\RCFRP.exe"; WorkingDir: "{app}"; Parameters: "-background"; Tasks: startup
 [Run]
-Filename: "{app}\RCFRP.exe"; WorkingDir: "{app}"; Parameters: "-open"; Flags: nowait skipifsilent
-[UninstallRun]
-Filename: "{app}\stop.cmd"; Flags: runhidden waituntilterminated
+Filename: "{app}\RCFRP.exe"; WorkingDir: "{app}"; Parameters: "-open-file ""{src}\client.rcfrp"""; Check: ReviewNetwork; Flags: nowait skipifsilent
+Filename: "{app}\RCFRP.exe"; WorkingDir: "{app}"; Parameters: "-open"; Check: not ReviewNetwork; Flags: nowait skipifsilent
+[UninstallDelete]
+Type: files; Name: "{app}\RCFRP.exe.previous"
+Type: files; Name: "{app}\.rcfrp-update\RCFRP.exe"
+Type: dirifempty; Name: "{app}\.rcfrp-update"
+[Code]
+function HasNetworkFile: Boolean;
+begin
+  Result := FileExists(ExpandConstant('{src}\client.rcfrp'));
+end;
+
+function ReviewNetwork: Boolean;
+begin
+  Result := HasNetworkFile and WizardIsTaskSelected('review');
+end;

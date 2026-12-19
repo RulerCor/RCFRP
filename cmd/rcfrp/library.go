@@ -14,7 +14,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode/utf8"
 )
 
 // Bind to the actual endpoint, never to a mutable position in a file list.
@@ -23,6 +22,11 @@ type profile struct {
 	Name     string
 	Mode     string
 	Port     int
+	Host     string   `json:",omitempty"`
+	Domain   string   `json:",omitempty"`
+	AutoTLS  bool     `json:",omitempty"`
+	Proxy    string   `json:",omitempty"`
+	Allow    []string `json:",omitempty"`
 	Edges    []string
 	Enabled  bool
 	Archived bool
@@ -39,59 +43,16 @@ type library struct {
 	History []revision
 }
 type change struct {
-	Version int
-	Action  string
-	Item    profile
-	Restore int
+	Version  int
+	Action   string
+	Item     profile
+	Restore  int
+	Detected *localService
 }
 
-func (n *edge) key() string      { return fmt.Sprintf("%s:%d", n.host, n.port) }
-func (p profile) target() string { return fmt.Sprintf("127.0.0.1:%d", p.Port) }
+func (n *edge) key() string { return fmt.Sprintf("%s:%d", n.host, n.port) }
 func (r *router) route(n *edge) (profile, bool) {
-	if r.book == nil {
-		return profile{}, true
-	}
-	for _, p := range r.book.Current.Items {
-		if p.Enabled && slices.Contains(p.Edges, n.key()) {
-			return p, true
-		}
-	}
-	return profile{}, false
-}
-func validate(items []profile) error {
-	if len(items) > 256 {
-		return errors.New("最多保存 256 条隧道")
-	}
-	ids, owners := map[string]bool{}, map[string]string{}
-	for _, p := range items {
-		if ids[p.ID] || p.ID == "" || len(p.ID) > 64 || strings.TrimSpace(p.Name) == "" || utf8.RuneCountInString(p.Name) > 48 {
-			return errors.New("名称须为 1 至 48 字，标识不能重复")
-		}
-		ids[p.ID] = true
-		if p.Mode != "tcp" && p.Mode != "auto" && p.Mode != "direct" {
-			return errors.New("不支持的协议")
-		}
-		if p.Port < 1 || p.Port > 65535 || p.Port == 17890 {
-			return errors.New("端口须在 1 至 65535，不能转发本机管理面板")
-		}
-		if p.Enabled && p.Archived || len(p.Edges) == 0 || len(p.Edges) > 128 {
-			return errors.New("请至少选择一个入口，已归档隧道不能启用")
-		}
-		seen := map[string]bool{}
-		for _, k := range p.Edges {
-			if k == "" || len(k) > 128 || seen[k] {
-				return errors.New("入口无效或重复")
-			}
-			seen[k] = true
-			if p.Enabled {
-				if owner, ok := owners[k]; ok {
-					return fmt.Errorf("入口 %s 正由「%s」使用，请先暂停或更换入口", k, owner)
-				}
-				owners[k] = p.Name
-			}
-		}
-	}
-	return nil
+	return r.lookup(n, false)
 }
 func saveFile(path string, data []byte) error {
 	f, e := os.CreateTemp(filepath.Dir(path), ".save-*")
@@ -167,6 +128,9 @@ func (r *router) openLibrary(path string, initial []profile) error {
 func (r *router) apply(c change) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.draining {
+		return errors.New("客户端正在更新，请稍后重试")
+	}
 	b := r.book
 	if c.Version != b.Current.Version {
 		return errors.New("配置已在其他窗口更新，请刷新后重试")
@@ -183,14 +147,28 @@ func (r *router) apply(c change) error {
 		}
 		items = slices.Clone(b.History[j].Items)
 		reason = fmt.Sprintf("恢复版本 %d", c.Restore)
-	case "save":
+	case "save", "create":
+		if c.Action == "create" && p.ID != "" {
+			return errors.New("请以新建方式启用")
+		}
 		p.Name = strings.TrimSpace(p.Name)
+		p.Host = strings.TrimSpace(p.Host)
+		if p.Host == "127.0.0.1" || p.Host == "localhost" {
+			p.Host = ""
+		}
+		p.Domain = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(p.Domain)), ".")
+		for i, v := range p.Allow {
+			p.Allow[i] = strings.TrimSpace(v)
+		}
 		if p.ID == "" {
 			p.ID = rand.Text()
-			p.Enabled = false
+			p.Enabled = c.Action == "create"
 			p.Archived = false
 			items = append(items, p)
 			reason = "新建 " + p.Name
+			if p.Enabled {
+				reason = "新建并启用 " + p.Name
+			}
 		} else if i >= 0 && !items[i].Archived {
 			p.Enabled = items[i].Enabled
 			p.Archived = false
@@ -238,7 +216,18 @@ func (r *router) apply(c change) error {
 	if e := validate(items); e != nil {
 		return e
 	}
+	if c.Detected != nil {
+		if c.Action == "start" && i >= 0 {
+			p = items[i]
+		}
+		if c.Action != "start" && c.Action != "create" || !c.Detected.matches(p) {
+			return errors.New("应用已停止或端口归属有变化，请刷新本机列表后重新选择")
+		}
+	}
 	for _, x := range items {
+		if x.visitor() {
+			continue
+		}
 		if !x.Enabled && !(c.Action == "save" && x.ID == p.ID) {
 			continue
 		}
@@ -256,6 +245,8 @@ func (r *router) apply(c change) error {
 		return fmt.Errorf("保存失败，原配置仍有效：%w", e)
 	}
 	r.book = &next
+	r.reconcile()
+	r.reconcileAccess()
 	for _, n := range r.nodes {
 		n.pending = nil
 	}

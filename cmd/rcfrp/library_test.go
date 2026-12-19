@@ -168,3 +168,22 @@ func TestGenericStreamAndDrain(t *testing.T) {
 		t.Fatal("paused tunnel accepted")
 	}
 }
+
+func TestActivityRetention(t *testing.T) {
+	r := setupLibrary(t)
+	r.sample(1)
+	if len(r.events) != 2 {
+		t.Fatal("missing registrations")
+	}
+	r.sample(1)
+	if len(r.events) != 2 {
+		t.Fatal("duplicate records")
+	}
+	for range 80 {
+		r.nodes[0].info.unreachable.Add(1)
+		r.sample(1)
+	}
+	if len(r.events) != 64 || r.events[63].Level != "warn" {
+		t.Fatal("retention or severity")
+	}
+}

@@ -3,11 +3,10 @@ package main
 
 import (
 	"context"
-	_ "embed"
+	"embed"
 	"encoding/json"
 	"flag"
 	"fmt"
-	rcfrp "github.com/RulerCor/RCFRP"
 	"io"
 	"log"
 	"net"
@@ -15,31 +14,47 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"slices"
+	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	rcfrp "github.com/RulerCor/RCFRP"
+	"github.com/RulerCor/RCFRP/internal/update"
 	"github.com/fatedier/frp/client"
-	"github.com/fatedier/frp/pkg/config"
-	"github.com/fatedier/frp/pkg/config/source"
-	v1 "github.com/fatedier/frp/pkg/config/v1"
-	"github.com/fatedier/frp/pkg/msg"
-	"github.com/fatedier/frp/pkg/policy/security"
 )
 
 type edge struct {
-	org     string
-	host    string
-	port    int
-	up      func() bool
-	bytes   atomic.Int64
-	active  atomic.Int64
-	rate    float64
-	pending []time.Time
+	info      observations
+	relay     *relay
+	udp       atomic.Pointer[udpBinding]
+	group     string
+	org       string
+	host      string
+	port      int
+	up        func() bool
+	bytes     atomic.Int64
+	active    atomic.Int64
+	udpActive atomic.Int64
+	udpBytes  atomic.Int64
+	udpRate   float64
+	rate      float64
+	pending   []time.Time
 }
 type router struct {
-	ctx         context.Context
+	events   []activityEvent
+	archives []archivedNetwork
+	access   map[string]*access
+	certs    certificateStore
+	updates  *updater
+	boot     string
+	ctx      context.Context
+	draining bool
+	lastBusy time.Time
+
 	generating  atomic.Bool
 	book        *library
 	path, nonce string
@@ -87,13 +102,18 @@ func (r *router) chooseLocked(current *edge, keys []string) *edge {
 func (r *router) sample(elapsed float64) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	for _, a := range r.access {
+		a.sample(elapsed)
+	}
 	for _, n := range r.nodes {
+		r.observe(n)
+		n.udpRate = .65*n.udpRate + .35*float64(n.udpBytes.Swap(0))*8/1e6/elapsed
 		n.rate = .65*n.rate + .35*float64(n.bytes.Swap(0))*8/1e6/elapsed
 	}
 }
 
-//go:embed status.html
-var dashboard string
+//go:embed panel
+var dashboard embed.FS
 
 func (r *router) status(w http.ResponseWriter, q *http.Request) {
 	if q.Host != "127.0.0.1:17890" && q.Host != "localhost:17890" {
@@ -103,9 +123,21 @@ func (r *router) status(w http.ResponseWriter, q *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Frame-Options", "DENY")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
-	if q.Method == "POST" && (q.URL.Path == "/join" || q.URL.Path == "/generate") {
+	w.Header().Set("Content-Security-Policy", "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+	if q.Method == "POST" && (q.URL.Path == "/join" || q.URL.Path == "/generate" || q.URL.Path == "/network") {
 		r.networkAPI(w, q)
+		return
+	}
+	if q.Method == "POST" && q.URL.Path == "/open-file" {
+		r.openImport(w, q)
+		return
+	}
+	if q.Method == "POST" && q.URL.Path == "/update" {
+		r.updateAPI(w, q)
+		return
+	}
+	if q.Method == "POST" && q.URL.Path == "/services" {
+		r.services(w, q)
 		return
 	}
 	if q.Method == "POST" && q.URL.Path == "/change" {
@@ -116,27 +148,61 @@ func (r *router) status(w http.ResponseWriter, q *http.Request) {
 		http.Error(w, "GET only", 405)
 		return
 	}
-	if q.URL.Path == "/" {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		io.WriteString(w, dashboard)
-		return
-	}
 	if q.URL.Path != "/status" {
+		path := q.URL.Path
+		if path == "/" {
+			path = "/index.html"
+		}
+		if raw, e := dashboard.ReadFile("panel" + path); e == nil {
+			switch filepath.Ext(path) {
+			case ".ico":
+				w.Header().Set("Content-Type", "image/x-icon")
+			case ".html":
+				w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			case ".css":
+				w.Header().Set("Content-Type", "text/css; charset=utf-8")
+			case ".js":
+				w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+			default:
+				http.NotFound(w, q)
+				return
+			}
+			w.Write(raw)
+			return
+		}
 		http.NotFound(w, q)
 		return
 	}
 	r.mu.Lock()
 	data := make([]map[string]any, 0, len(r.nodes))
 	for _, n := range r.nodes {
-		data = append(data, map[string]any{"org": n.org, "edge": n.host, "port": n.port, "ready": n.up(), "sessions": n.active.Load(), "Mbps": n.rate})
+		tcp, phase := n.status("tcp")
+		udp, udpPhase := n.status("udp")
+		data = append(data, map[string]any{"phase": phase, "udpReady": udp, "udpPhase": udpPhase, "udpSessions": n.udpActive.Load(), "udpMbps": n.udpRate, "org": n.org, "group": n.group, "edge": n.host, "port": n.port, "ready": tcp, "sessions": n.active.Load(), "Mbps": n.rate})
 	}
 	b := r.book
+	events := slices.Clone(r.events)
+	archives := slices.Clone(r.archives)
+	visits := map[string]accessView{}
+	for id, a := range r.access {
+		visits[id] = a.status()
+	}
 	r.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
-	result := map[string]any{"version": rcfrp.Version, "nodes": data, "transfer": r.transfer, "target": r.target}
+	result := map[string]any{"product": "RCFRP", "version": rcfrp.Version, "nodes": data, "transfer": r.transfer, "target": r.target}
 	if b != nil {
 		result["nonce"] = r.nonce
+		result["events"] = events
+		result["archives"] = archives
+		result["access"] = visits
+		if r.updates != nil {
+			result["update"] = r.updates.status()
+		}
+		if r.boot != "" {
+			result["boot"] = r.boot
+		}
 		result["current"] = b.Current
+		result["certificates"] = r.certs.status(b.Current.Items)
 		history := make([]revision, 0, len(b.History))
 		for _, v := range b.History {
 			if q.URL.Query().Get("full") != "1" {
@@ -145,15 +211,10 @@ func (r *router) status(w http.ResponseWriter, q *http.Request) {
 			history = append(history, v)
 		}
 		result["history"] = history
-		all := listening()
-		var ports map[int]bool
-		if all != nil {
-			ports = map[int]bool{}
-			for _, p := range b.Current.Items {
-				ports[p.Port] = all[p.Port]
-			}
-		}
-		result["ports"] = ports
+		result["ports"] = localStates(b.Current.Items, "tcp", "")
+		result["udpPorts"] = localStates(b.Current.Items, "udp", "")
+		result["ports6"] = localStates(b.Current.Items, "tcp", "::1")
+		result["udpPorts6"] = localStates(b.Current.Items, "udp", "::1")
 		result["target"] = ""
 		result["transfer"] = false
 		for _, p := range b.Current.Items {
@@ -178,14 +239,33 @@ func (c counter) Write(p []byte) (int, error) {
 	return k, e
 }
 
-func (r *router) serve(n *edge, c net.Conn) {
-	defer c.Close()
+func (r *router) serve(n *edge, c net.Conn) { r.stream(n, c, "", 0) }
+func (r *router) acquire() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.draining {
+		return false
+	}
 	select {
 	case r.slots <- struct{}{}:
-		defer func() { <-r.slots }()
+		return true
 	default:
+		return false
+	}
+}
+func (r *router) release() {
+	r.mu.Lock()
+	<-r.slots
+	r.lastBusy = time.Now()
+	r.mu.Unlock()
+}
+func (r *router) stream(n *edge, c net.Conn, peer string, port int) {
+	defer c.Close()
+	if !r.acquire() {
+		n.info.limited.Add(1)
 		return
 	}
+	defer r.release()
 	r.mu.Lock()
 	p, allowed := r.route(n)
 	snapshot := r.book
@@ -198,19 +278,28 @@ func (r *router) serve(n *edge, c net.Conn) {
 	if !allowed {
 		return
 	}
+	if p.web() {
+		n.active.Add(1)
+		defer n.active.Add(-1)
+		if p.Mode == "http" {
+			r.serveWeb(n, c, peer, "")
+		} else {
+			r.serveTLS(n, c, peer, port)
+		}
+		return
+	}
+	if !p.permits(peer) {
+		n.info.rejected.Add(1)
+		return
+	}
 	if p.Mode == "tcp" {
 		n.active.Add(1)
 		defer n.active.Add(-1)
-		backend, e := net.DialTimeout("tcp", target, 3*time.Second)
+		prefix, e := proxyPrefix(n, p, peer, port)
 		if e != nil {
 			return
 		}
-		defer backend.Close()
-		done := make(chan struct{})
-		go func() { io.Copy(backend, c); backend.(*net.TCPConn).CloseWrite(); close(done) }()
-		io.Copy(counter{c, n}, backend)
-		c.Close()
-		<-done
+		forward(n, c, target, prefix)
 		return
 	}
 	c.SetDeadline(time.Now().Add(10 * time.Second))
@@ -245,6 +334,7 @@ func (r *router) serve(n *edge, c net.Conn) {
 	}
 	backend, err := net.DialTimeout("tcp", target, 3*time.Second)
 	if err != nil {
+		n.info.unreachable.Add(1)
 		return
 	}
 	defer backend.Close()
@@ -269,56 +359,97 @@ func (c idleReader) Read(p []byte) (int, error) {
 	c.SetReadDeadline(time.Now().Add(2 * time.Minute))
 	return c.Conn.Read(p)
 }
-func (r *router) connect(path string) (*client.Service, error) {
-	cfg, err := config.LoadClientConfigResult(path, true)
-	if err != nil {
-		return nil, err
-	}
-	cfg.Common.Transport.ProxyURL = ""
-	if len(cfg.Proxies) != 1 || len(cfg.Visitors) != 0 {
-		return nil, fmt.Errorf("one TCP proxy required")
-	}
-	p, ok := cfg.Proxies[0].(*v1.TCPProxyConfig)
-	if !ok || p.RemotePort < 1 || p.RemotePort > 65535 || net.ParseIP(cfg.Common.ServerAddr) == nil {
-		return nil, fmt.Errorf("invalid node %s", path)
-	}
-	src := source.NewConfigSource()
-	if err = src.ReplaceAll(cfg.Proxies, nil); err != nil {
-		return nil, err
-	}
-	n := &edge{host: cfg.Common.ServerAddr, port: p.RemotePort}
-	if org, e := os.ReadFile(filepath.Join(filepath.Dir(path), "name.txt")); e == nil {
-		n.org = string(org)
-	}
-	svc, err := client.NewService(client.ServiceOptions{Common: cfg.Common, ConfigSourceAggregator: source.NewAggregator(src), UnsafeFeatures: security.NewUnsafeFeatures(nil), HandleWorkConnCb: func(_ *v1.ProxyBaseConfig, c net.Conn, _ *msg.StartWorkConn) bool { r.serve(n, c); return false }})
-	if err != nil {
-		return nil, err
-	}
-	n.up = func() bool {
-		v, ok := svc.StatusExporter().GetProxyStatus(p.Name)
-		return ok && v != nil && v.Phase == "running"
-	}
-	r.nodes = append(r.nodes, n)
-	return svc, nil
-}
 func main() {
+	helper := flag.Bool("apply-update", false, "internal upgrade helper")
+	openFile := flag.String("open-file", "", "open an RCFRP connection or access file for review")
+	background := flag.Bool("background", false, "start without opening the console")
 	open := flag.Bool("open", false, "open the management console on Windows")
+	inspect := flag.String("validate-network", "", "validate a private network file offline")
 	initHosts := flag.String("init", "", "create private configs for comma-separated IPv4 addresses")
 	version := flag.Bool("version", false, "version")
 	org := flag.String("org", "RCFRP", "organization")
 	control := flag.Int("control", 17443, "relay control port")
-	public := flag.Int("public", 25565, "relay TCP port")
+	public := flag.Int("public", 20000, "first public relay port")
+	more := flag.String("ports", "", "additional comma-separated public ports")
 	flag.Parse()
-	if *version {
-		fmt.Println(rcfrp.Version)
-		return
-	}
-	if *initHosts != "" {
-		if err := createNetwork(".", *org, *initHosts, *control, *public); err != nil {
+	if *helper {
+		if err := applyUpdate(); err != nil {
 			log.Fatal(err)
 		}
 		return
 	}
+	if *version {
+		fmt.Println(rcfrp.Version)
+		return
+	}
+	if *inspect != "" {
+		raw, e := readImport(*inspect)
+		if e != nil {
+			log.Fatal(e)
+		}
+		var b network
+		if json.Unmarshal(raw, &b) != nil || !b.valid() {
+			log.Fatal("invalid network")
+		}
+		fmt.Printf("Valid RCFRP network, %d relay(s)\n", len(b.Nodes))
+		return
+	}
+	if *initHosts != "" {
+		var extra []int
+		if *more != "" {
+			for _, v := range strings.Split(*more, ",") {
+				port, err := strconv.Atoi(strings.TrimSpace(v))
+				if err != nil {
+					log.Fatal(err)
+				}
+				extra = append(extra, port)
+			}
+		}
+		if err := createNetwork(".", *org, *initHosts, *control, *public, extra...); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+	ticket := ""
+	if *openFile != "" {
+		path, e := filepath.Abs(*openFile)
+		if e == nil && runtime.GOOS == "windows" {
+			var exe string
+			exe, e = os.Executable()
+			if e == nil {
+				e = os.Chdir(filepath.Dir(exe))
+			}
+		}
+		if e == nil {
+			ticket, e = stageImport(path)
+		}
+		if e != nil {
+			showError(e.Error())
+			return
+		}
+		*open = true
+	}
+	cleanInbox()
+	if runtime.GOOS == "windows" && !*background && os.Getenv("RCFRP_BOOT") == "" && os.Getenv("RCFRP_NO_TRAY") != "1" {
+		*open = true
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:17890")
+	if err != nil {
+		if *open {
+			if existingConsole() {
+				openRequest(ticket)
+			} else {
+				if ticket != "" {
+					os.Remove(filepath.Join(inbox, ticket))
+				}
+				showError("本机 17890 端口正在使用。如已运行旧客户端，请在方便中断连接时手动退出旧版，再打开 RCFRP。")
+			}
+		} else {
+			log.Print(err)
+		}
+		return
+	}
+	defer ln.Close()
 	files, _ := filepath.Glob("edge-*.toml")
 	paired, _ := filepath.Glob("networks/org-*/edge-*.toml")
 	files = append(files, paired...)
@@ -326,28 +457,41 @@ func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()
 	r.ctx = ctx
+	r.boot = os.Getenv("RCFRP_BOOT")
+	os.Unsetenv("RCFRP_BOOT")
+	if err := r.openLibrary("rcfrp-library.json", nil); err != nil {
+		if *open {
+			showError(err.Error())
+			return
+		}
+		log.Fatal(err)
+	}
+	r.loadArchives()
 	var services []*client.Service
 	for _, f := range files {
 		s, e := r.connect(f)
 		if e != nil {
+			if *open {
+				showError("无法读取中继配置，请检查 " + f)
+				return
+			}
 			log.Fatal(e)
 		}
 		services = append(services, s)
 	}
-	ln, err := net.Listen("tcp", "127.0.0.1:17890")
-	if err != nil {
-		if *open {
-			openPanel()
-		}
-		log.Fatal(err)
-	}
-	if err = r.openLibrary("rcfrp-library.json", nil); err != nil {
-		log.Fatal(err)
-	}
+	r.lastBusy = time.Now()
+	r.reconcileAccess()
+	defer r.closeAccess()
+	r.updates = newUpdater(ctx, func(rel update.Release, b []byte, channel string, immediate bool) error {
+		return r.handover(cancel, rel, b, channel, immediate)
+	})
+	r.updates.quiet = r.quiet
 	srv := &http.Server{Handler: http.HandlerFunc(r.status), ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 8 * time.Second, WriteTimeout: 15 * time.Second, MaxHeaderBytes: 16384}
 	go srv.Serve(ln)
+	stopDesktop := r.desktop(cancel)
+	defer stopDesktop()
 	if *open {
-		go openPanel()
+		go openRequest(ticket)
 	}
 	defer srv.Close()
 	for _, s := range services {
@@ -367,6 +511,7 @@ func main() {
 			return
 		case now := <-tick.C:
 			r.sample(now.Sub(last).Seconds())
+			r.updates.tick(now)
 			last = now
 		}
 	}

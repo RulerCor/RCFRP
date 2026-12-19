@@ -16,3 +16,13 @@ rcfrp-library.json*
 .save-*
 .vscode/
 .idea/
+*.dpapi
+*.previous
+rcfrp-update*.json
+.rcfrp-update*/
+.rcfrp-certificates/
+.rcfrp-inbox/
+*.rcroute
+*.syso
+*.tar.gz
+node_modules/

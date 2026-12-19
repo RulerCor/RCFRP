@@ -3,9 +3,13 @@ param([string]$Destination='archives')
 $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$true
 Set-Location (Split-Path $PSScriptRoot -Parent)
+. "$PSScriptRoot/packages.ps1"
 $manifest=Get-Content dist/release/manifest.json -Raw | ConvertFrom-Json
 if((git rev-parse HEAD) -ne $manifest.commit -or (git status --porcelain)){throw 'Archive needs the matching clean source'}
 if((git rev-parse --is-shallow-repository) -ne 'false'){throw 'Fetch full history first'}
+if((git rev-parse "$($manifest.tag)^{commit}") -ne $manifest.commit){throw 'Archive tag mismatch'}
+Test-RCFRPReleaseIndex 'dist/release'
+go run ./cmd/verify dist/release | Out-Host
 $root=Join-Path $Destination "$($manifest.tag)-$($manifest.commit.Substring(0,10))"
 if(Test-Path $root){throw 'Archive already exists'}
 New-Item -ItemType Directory $root | Out-Null
@@ -16,6 +20,7 @@ git bundle create "$root/history.bundle" --branches --tags
 git bundle verify "$root/history.bundle"
 Copy-Item dist/release -Destination $root -Recurse
 Copy-Item dist/tests.log,VERSION,CHANGELOG.md,NOTICE,LICENSE -Destination $root
+if(Test-Path dist/validation -PathType Container){Copy-Item dist/validation -Destination $root -Recurse}
 git log --date=iso --format='%H %ad %s' | Set-Content "$root/commits.txt" -Encoding utf8NoBOM
 go list -m all | Set-Content "$root/modules.txt" -Encoding utf8NoBOM
 $base=(Resolve-Path $root).Path

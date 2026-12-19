@@ -18,17 +18,17 @@ import (
 )
 
 func provision(hosts string) error { return createNetwork(".", "RCFRP", hosts, 17443, 25565) }
-func createNetwork(root, org, hosts string, control, public int) error {
-	if !portsOK(control, public) || !validName(org) {
+func createNetwork(root, org, hosts string, control, public int, extra ...int) error {
+	if !validPorts(control, public, extra) || !validName(org) {
 		return fmt.Errorf("invalid name or ports")
 	}
 	bundle := network{Schema: 1, Name: org}
 	ips := strings.Split(hosts, ",")
-	if len(ips) > 64 {
+	if len(ips) > 64 || len(ips)*(1+len(extra)) > 128 {
 		return fmt.Errorf("too many nodes")
 	}
 	for _, s := range ips {
-		if net.ParseIP(s).To4() == nil {
+		if ip := net.ParseIP(s); ip.To4() == nil || ip.String() != s || ip.IsMulticast() || ip.IsUnspecified() {
 			return fmt.Errorf("invalid IPv4 %q", s)
 		}
 	}
@@ -61,35 +61,27 @@ func createNetwork(root, org, hosts string, control, public int) error {
 		token := rand.Text() + rand.Text()
 		shared := fmt.Sprintf("auth.token = %q\nauth.additionalScopes = [\"HeartBeats\",\"NewWorkConns\"]\ntransport.tcpMux = false\n", token)
 		prefix := fmt.Sprintf("edge-%d", i+1)
-		bundle.Nodes = append(bundle.Nodes, nodeSpec{s, control, public, token, string(crt)})
+		spec := nodeSpec{Host: s, Control: control, Public: public, Token: token, Certificate: string(crt), Ports: extra}
+		bundle.Nodes = append(bundle.Nodes, spec)
+		ports := []string{}
+		for _, p := range spec.allPorts() {
+			ports = append(ports, fmt.Sprintf("{ single = %d }", p))
+		}
 		files := map[string][]byte{
 			dir + "/install.sh":         []byte(installScript),
 			dir + "/tls.key":            pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: priv}),
 			dir + "/tls.crt":            crt,
 			"client/" + prefix + ".crt": crt,
 			dir + "/frps.toml": []byte(shared + fmt.Sprintf(`bindPort = %d
-allowPorts = [{ single = %d }]
+allowPorts = [%s]
+udpPacketSize = 65507
 transport.tls.force = true
 transport.tls.certFile = "tls.crt"
 transport.tls.keyFile = "tls.key"
 transport.heartbeatTimeout = 30
 log.level = "warn"
-`, control, public)),
-			"client/" + prefix + ".toml": []byte(shared + fmt.Sprintf(`serverAddr = %q
-serverPort = %d
-loginFailExit = false
-transport.tls.enable = true
-transport.tls.trustedCaFile = "%s.crt"
-transport.poolCount = 5
-transport.heartbeatInterval = 5
-transport.heartbeatTimeout = 20
-[[proxies]]
-name = "game"
-type = "tcp"
-localIP = "127.0.0.1"
-localPort = 25565
-remotePort = %d
-`, s, control, prefix, public)),
+`, control, strings.Join(ports, ", "))),
+			"client/" + prefix + ".toml": []byte(agentConfig(spec, prefix+".crt")),
 		}
 		for path, data := range files {
 			if e = os.WriteFile(filepath.Join(root, path), data, 0600); e != nil {
@@ -102,4 +94,30 @@ remotePort = %d
 		return e
 	}
 	return os.WriteFile(filepath.Join(root, "client.rcfrp"), raw, 0600)
+}
+func agentConfig(n nodeSpec, cert string) string {
+	s := fmt.Sprintf(`auth.token = %q
+auth.additionalScopes = ["HeartBeats","NewWorkConns"]
+transport.tcpMux = false
+transport.wireProtocol = "v2"
+serverAddr = %q
+serverPort = %d
+loginFailExit = false
+transport.tls.enable = true
+transport.tls.trustedCaFile = %q
+transport.poolCount = 5
+transport.heartbeatInterval = 5
+transport.heartbeatTimeout = 20
+udpPacketSize = 65507
+`, n.Token, n.Host, n.Control, cert)
+	for _, p := range n.allPorts() {
+		s += fmt.Sprintf(`[[proxies]]
+name = "service-%d"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 1
+remotePort = %d
+`, p, p)
+	}
+	return s
 }

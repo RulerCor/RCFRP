@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RCFRP · 隧道管理</title>
+<link rel="icon" href="/icon.ico">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header><div class="bar">
+<div class="brand"><svg width="44" height="37" viewBox="0 0 48 38" aria-hidden="true"><path fill="#ffdc29" d="M0 34 14 4H47L42 14H21L11 34ZM17 34 25 18H41L36 27H31L28 34Z"/></svg>RCFRP <span id="ver"></span></div>
+<nav aria-label="主导航"><button data-tab="work">隧道管理</button><button data-tab="network">组织网络</button><button data-tab="archive">归档库</button><button data-tab="history">版本历史</button><button data-tab="updates">更新</button></nav>
+<div class="flag" id="link"><i class="dot"></i><span>连接中</span></div></div></header>
+<main>
+<div class="title"><h1>隧道管理</h1><div class="tools" id="actions"><button data-act="import">导入文件</button><button data-act="new">手动新建</button><button class="primary" data-act="discover">＋ 从本机选择</button></div></div>
+<p id="offline" class="warn" hidden>本地客户端未响应。当前显示上次数据，请启动客户端。</p>
+<div class="grid" id="workspace">
+<aside><input type="search" id="search" placeholder="搜索名称或端口" aria-label="搜索名称或端口"><div id="list"></div></aside>
+<section id="detail"></section>
+</div>
+<section id="updates" hidden></section><section id="network" hidden></section><section id="organizations" hidden></section><section id="history" hidden></section>
+</main>
+<div id="notice" role="status" hidden></div>
+<dialog id="dialog" aria-labelledby="heading"><form id="form">
+<div class="spread top"><h2 id="heading"></h2><button type="button" aria-label="关闭" data-act="close">×</button></div>
+<div id="body"></div><p role="alert" id="error"></p>
+<div class="foot line"><button type="button" data-act="close">取消</button><button type="submit" id="paused" hidden>仅保存</button><button type="submit" id="submit" class="primary">保存</button></div>
+</form></dialog>
+<input hidden type="file" accept=".rcfrp" id="pair"><input hidden type="file" accept=".json,.rcroute,.rcfrp" id="file">
+<script src="/base.js"></script><script src="/workspace.js"></script><script src="/actions.js"></script></body></html>

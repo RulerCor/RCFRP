@@ -3,4 +3,18 @@
 *.cmd text eol=crlf
 *.go text eol=lf
 *.html text eol=lf
+*.js text eol=lf
+*.cjs text eol=lf
+*.css text eol=lf
+*.md text eol=lf
+*.pub text eol=lf
+*.ps1 text eol=lf
+*.iss text eol=lf
+*.rc text eol=lf
+*.ico binary
+.gitignore text eol=lf
+.gitattributes text eol=lf
+go.mod text eol=lf
+go.sum text eol=lf
+NOTICE text eol=lf
 VERSION text eol=lf

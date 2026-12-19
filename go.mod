@@ -5,6 +5,8 @@ go 1.26.0
 require (
 	github.com/fatedier/frp v0.72.1
 	github.com/spf13/cobra v1.10.2
+	golang.org/x/crypto v0.61.0
+	golang.org/x/mod v0.43.0
 	golang.org/x/sys v0.51.0
 )
 
@@ -39,7 +41,6 @@ require (
 	github.com/vishvananda/netns v0.0.5 // indirect
 	github.com/xtaci/kcp-go/v5 v5.6.73 // indirect
 	go.yaml.in/yaml/v2 v2.4.4 // indirect
-	golang.org/x/crypto v0.61.0 // indirect
 	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/oauth2 v0.38.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect

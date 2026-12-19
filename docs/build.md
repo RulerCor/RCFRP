@@ -50,6 +50,10 @@ go run ./cmd/verify --online
 
 Independent distributors can use the initialization command above with two unused private-directory paths. Configure a separate public key, identity and release source in the fork. Mirroring official releases and self-hosting relays require no signing key.
 
+分发已签名版本时，可用 `go run ./cmd/verify --mirror-from dist/release next/stable` 验证并生成新目录，详见[组织更新镜像](updates.md)。运行在线校验时使用与最新公开稳定版一致的源码。
+
+To prepare a verified tree from the signed release, run `go run ./cmd/verify --mirror-from dist/release next/stable`. See [organization mirrors](updates.md). Online verification checks against the latest stable version and needs the matching source.
+
 ## 归档和恢复 / Archive and restore
 
 归档存放 Git 分支与标签的完整历史、带签名清单的发行文件、版本、模块清单和测试记录。可在 `dist/validation/` 存放额外的本机构建验证结果。目录只供本地维护，禁止直接上传。每版保留不可变副本，并在独立介质保护可信的校验索引。验证归档后，从 bundle 恢复，检查 HEAD、标签和签名包。v0.2.0 尚无签名，旧档依赖可信校验索引。

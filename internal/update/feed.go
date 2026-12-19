@@ -70,6 +70,7 @@ type Release struct {
 	Asset    Asset
 	Base     string
 	Raw, Sig []byte
+	github   *githubRelease
 }
 type Feed struct {
 	Client *http.Client
@@ -78,7 +79,7 @@ type Feed struct {
 
 func Official() Feed {
 	k, _ := base64.StdEncoding.DecodeString(strings.TrimSpace(key))
-	return Feed{&http.Client{Timeout: 90 * time.Second, CheckRedirect: func(r *http.Request, via []*http.Request) error {
+	return Feed{&http.Client{Timeout: 22 * time.Second, CheckRedirect: func(r *http.Request, via []*http.Request) error {
 		if len(via) > 8 || r.URL.Scheme != "https" || r.URL.User != nil {
 			return errors.New("拒绝不安全重定向")
 		}
@@ -86,47 +87,50 @@ func Official() Feed {
 	}}, k}
 }
 func (f Feed) get(ctx context.Context, path string, max int64) ([]byte, error) {
-	return f.progress(ctx, path, max, nil)
-}
-
-type progressReader struct {
-	io.Reader
-	done   int64
-	report func(int64)
-}
-
-func (r *progressReader) Read(b []byte) (int, error) {
-	n, e := r.Reader.Read(b)
-	r.done += int64(n)
-	r.report(r.done)
-	return n, e
-}
-func (f Feed) progress(ctx context.Context, path string, max int64, report func(int64)) ([]byte, error) {
-	req, e := http.NewRequestWithContext(ctx, "GET", path, nil)
-	if e != nil {
-		return nil, e
+	for attempt := 0; ; attempt++ {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		b, err := f.getOnce(ctx, path, max)
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if _, again := err.(temporaryError); !again || attempt == 2 {
+			return b, err
+		}
+		if err = retryDelay(ctx, attempt); err != nil {
+			return nil, err
+		}
 	}
-	req.Header.Set("User-Agent", "RCFRP-Update")
+}
+
+func (f Feed) getOnce(ctx context.Context, path string, max int64) ([]byte, error) {
+	req, e := http.NewRequestWithContext(ctx, "GET", path, nil)
+	if e != nil || req.URL.Scheme != "https" || req.URL.User != nil {
+		return nil, errors.New("无效的 HTTPS 更新地址")
+	}
+	setUpdateHeaders(req)
 	res, e := f.Client.Do(req)
 	if e != nil {
-		return nil, e
+		// Redirect URLs may contain temporary credentials. Keep raw network
+		// errors and their query strings out of the console and service logs.
+		return nil, temporaryError{errors.New("无法连接更新源，请检查网络或设置组织镜像")}
 	}
 	defer res.Body.Close()
 	if res.StatusCode != 200 {
-		return nil, fmt.Errorf("更新源返回 HTTP %d", res.StatusCode)
+		return nil, responseError(res.StatusCode)
 	}
 	if res.ContentLength > max {
 		return nil, errors.New("文件过大")
 	}
-	var src io.Reader = io.LimitReader(res.Body, max+1)
-	if report != nil {
-		src = &progressReader{Reader: src, report: report}
-	}
-	b, e := io.ReadAll(src)
+	b, e := io.ReadAll(io.LimitReader(res.Body, max+1))
 	if int64(len(b)) > max {
 		return nil, errors.New("文件过大")
 	}
-	return b, e
+	if e != nil {
+		return nil, temporaryError{errors.New("版本信息传输中断，请重新检查更新")}
+	}
+	return b, nil
 }
 func (f Feed) Parse(raw, sig []byte, channel, platform, arch string) (Release, error) {
 	var r Release
@@ -166,54 +170,26 @@ func (f Feed) Parse(raw, sig []byte, channel, platform, arch string) (Release, e
 	return r, nil
 }
 func (f Feed) Check(ctx context.Context, p Policy) (Release, error) {
-	var r Release
 	if e := p.Validate(); e != nil {
-		return r, e
+		return Release{}, e
+	}
+	ctx, cancel := context.WithTimeout(ctx, 100*time.Second)
+	defer cancel()
+	if p.Source == "" {
+		return f.checkOfficial(ctx, p.Channel)
 	}
 	base := strings.TrimRight(p.Source, "/") + "/" + p.Channel
-	expected := ""
-	if p.Source == "" {
-		base = upstream + "/latest/download"
-		if p.Channel == "preview" {
-			b, e := f.get(ctx, "https://api.github.com/repos/RulerCor/RCFRP/releases?per_page=30", 4<<20)
-			if e != nil {
-				return r, e
-			}
-			var entries []struct {
-				Tag   string `json:"tag_name"`
-				Draft bool
-			}
-			if e = json.Unmarshal(b, &entries); e != nil {
-				return r, e
-			}
-			for _, x := range entries {
-				if !x.Draft && semver.IsValid(x.Tag) && semver.Compare(x.Tag, expected) > 0 {
-					expected = x.Tag
-				}
-			}
-			if expected == "" {
-				return r, errors.New("未找到可用版本")
-			}
-			base = upstream + "/download/" + expected
-		}
-	}
 	raw, e := f.get(ctx, base+"/manifest.json", 512<<10)
 	if e != nil {
-		return r, e
+		return Release{}, e
 	}
 	sig, e := f.get(ctx, base+"/manifest.json.sig", 256)
 	if e != nil {
-		return r, e
+		return Release{}, e
 	}
-	r, e = f.Parse(raw, sig, p.Channel, runtime.GOOS, runtime.GOARCH)
+	r, e := f.Parse(raw, sig, p.Channel, runtime.GOOS, runtime.GOARCH)
 	if e != nil {
-		return r, e
-	}
-	if expected != "" && r.Tag != expected {
-		return r, errors.New("版本与发布标签不符")
-	}
-	if p.Source == "" {
-		base = upstream + "/download/" + r.Tag
+		return Release{}, e
 	}
 	r.Base = base
 	return r, nil
@@ -223,16 +199,6 @@ func (r Release) Newer(current string) bool {
 }
 func (f Feed) Download(ctx context.Context, r Release) ([]byte, error) {
 	return f.DownloadProgress(ctx, r, nil)
-}
-func (f Feed) DownloadProgress(ctx context.Context, r Release, report func(int64)) ([]byte, error) {
-	b, e := f.progress(ctx, r.Base+"/"+r.Asset.Name, r.Asset.Bytes, report)
-	if e != nil {
-		return nil, e
-	}
-	if e = r.Verify(b); e != nil {
-		return nil, e
-	}
-	return b, nil
 }
 func (r Release) Verify(b []byte) error {
 	if int64(len(b)) != r.Asset.Bytes || !strings.EqualFold(fmt.Sprintf("%x", sha256.Sum256(b)), r.Asset.SHA256) {

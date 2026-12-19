@@ -23,6 +23,30 @@ Open the update tab and choose an install policy and channel. The first schedule
 - Stable follows the latest GitHub release. Preview selects the highest semantic version in the most recent 30 published entries, including stable versions. Switching to stable never downgrades.
 - Supply an HTTPS mirror root without credentials, query or fragment. Publish an intact `manifest.json`, its `.sig` and the original platform archives under `stable/` or `preview/`. Switch directories only after verifying a complete mirror. Official binaries trust the embedded public key.
 
+## 组织更新镜像 / Organization mirrors
+
+v0.3.1 起，大于 512 KiB 的安装包优先分段下载，同时最多使用 3 路请求。传输中断会在本次任务内重试，普通静态服务器也可直接返回完整文件。每包最多下载 6 分钟，连续 35 秒没有进展时中止该请求。取消后重新检查会重新下载。官方源在下载页不可用时可通过 GitHub 官方 API 取回发行文件。自定义更新源不会自动切回官方源。
+
+From v0.3.1, archives over 512 KiB use up to three simultaneous range requests. Transient failures retry during the current transfer. A static server can return the entire archive. Each package has a six-minute budget and each request a 35-second stall limit. Cancelling and checking again starts over. The public feed can use GitHub's release API if the download endpoint is unavailable. Custom mirrors never fall back to the public feed.
+
+管理员在可信源码目录执行下列任一命令。目标 `stable` 目录必须尚未存在。第一条同步官方稳定版，第二条从已下载的正式发行文件离线生成。无需签名私钥。
+
+Run either command from trusted source with Go installed. Use a **new** destination directory. The first downloads the latest stable release. The second uses local release files. Neither needs a signing key.
+
+```sh
+go run ./cmd/verify --mirror next/stable
+# Or, with a complete downloaded release in packages/
+go run ./cmd/verify --mirror-from packages next/stable
+```
+
+1. 工具会验证原始签名、五个文件的名称、大小和摘要，并校验所需程序可以解包。全部通过才生成目标目录。目录含两个清单文件、Windows 安装器和 ZIP、两个 Linux 包和源码包。不要把下载中的暂存目录对外发布。
+2. 在可信 HTTPS 站点发布 `next/stable/` 内的七个文件，例如 `https://updates.example.org/rcfrp/stable/manifest.json`。整批切换站点指向的目录，保留上个版本以便切回。不要修改清单内容或换行符。
+3. 客户端的「组织更新源」或中继的 `Source` 只填写 `https://updates.example.org/rcfrp`，选择稳定版。先在测试安装中点「检查更新」，确认版本和签名再扩大部署。此工具只生成稳定通道。
+
+1. The tool checks the original signature, all five names, sizes and hashes and the expected executable entries. Only a complete set is published to the new directory. Keep temporary staging folders outside the web root.
+2. Serve the seven files under `next/stable/` on a trusted HTTPS site. Switch the whole directory together. Preserve the previous tree and the exact manifest bytes.
+3. For the example above set the mirror root to `https://updates.example.org/rcfrp` and use the stable channel. Check the signed version on a test installation before rollout. The tool only prepares the stable channel.
+
 ## 中继 / Managed Linux relays
 
 安装时使用 `sh install.sh`，或明确设置 `RCFRP_UPDATES=auto sh install.sh`。安装器在 `/opt/rcfrp-<控制端口>/update.json` 写入策略。以 root 管理该文件。默认定时器在开机 10 分钟后开始，其后每 6 小时触发，另有最多 30 分钟随机延迟。将策略从固定改为其他策略后需启用定时器。
@@ -54,7 +78,7 @@ systemctl enable --now rcfrp-17443-update.timer
 For managed installations, use preconfigured SSH aliases with verified host keys and narrowly scoped noninteractive sudo. The script in the Linux package first checks the requested signed tag on every node and then applies it sequentially. A busy node, version mismatch or failure stops the rollout. Earlier successful nodes keep their versions.
 
 ```sh
-sh scripts/rollout.sh v0.3.0 17443 node-a node-b
+sh scripts/rollout.sh v0.3.1 17443 node-a node-b
 ```
 
 ## 校验与恢复 / Validation and recovery

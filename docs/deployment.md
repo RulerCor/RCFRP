@@ -21,6 +21,12 @@
 3. Use saved switches, the detail view or the Windows tray to start and pause. Resuming reuses existing restrictions. Enabled tunnels resume after restart. Closing the console leaves the agent running.
 4. The header copies the first registered endpoint. Copy others individually or export an access file. The network page shows up to 64 recent in-memory events. Counters are per endpoint and transport, shared by virtual hosts on that listener.
 
+### 应用稍后启动 / Prepare a service in advance
+
+首次加入网络后会打开服务列表。若应用还未启动，在搜索框中输入完整的目标端口，选择协议，点「预填端口」并保存。此操作保留一条暂停的隧道，不注册公网入口。应用启动后可切换列表开关。也可以重开「从本机选择」，点击「刷新列表」查看新发现的服务，检查进程、入口和来源限制，再按原配置启用。刷新会保留搜索词、协议和选定的公网入口。
+
+The service list opens after your first network joins. Enter the full target port, select a protocol and prepare a paused profile. No public listener is requested. When the application starts, toggle the saved profile or refresh the picker and check the newly discovered service. Refresh preserves your search, protocol and selected endpoint.
+
 ## 管理员部署 / Administrator setup
 
 每台发布主机分配一份网络。为每个中继实例选择独立控制端口和服务端口。每次生成最多 64 个节点。同一客户端所有网络共计最多 128 个公网入口，最多 256 条配置，最多 256 个并发工作槽，供 TCP 会话和 UDP 关联等共用。不提供中心租户隔离。只将网络交给可信的服务主机。

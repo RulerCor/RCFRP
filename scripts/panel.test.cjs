@@ -25,7 +25,7 @@ const listen=async(server,port=0)=>{
 const picture=async(page,name)=>{
  if(process.env.PANEL_OUTPUT){
   fs.mkdirSync(process.env.PANEL_OUTPUT,{recursive:true})
-  await page.screenshot({path:path.join(process.env.PANEL_OUTPUT,name+'.png'),fullPage:true})
+  await page.screenshot({path:path.join(process.env.PANEL_OUTPUT,name+'.png'),fullPage:!await page.locator('dialog').isVisible()})
  }
 }
 let browser,page,app
@@ -78,6 +78,13 @@ async function main(){
  await page.locator('dialog').waitFor({state:'hidden'})
  await page.locator('#pair').setInputFiles(path.join(root,'client.rcfrp'))
  await page.locator('dialog[open] #submit').click()
+ await page.locator('dialog[open] [name=filter]').waitFor()
+ assert.equal(await page.locator('[role=switch]').count(),0)
+ const afterJoin=await (await fetch(base+'/status')).json()
+ assert.equal(afterJoin.current.Items.length,0)
+ assert.ok(afterJoin.nodes.every(n=>!n.ready&&!n.udpReady))
+ await page.keyboard.press('Escape')
+ await page.locator('dialog').waitFor({state:'hidden'})
  await page.locator('.empty').waitFor()
  await page.click('[data-tab=network]')
  await page.getByRole('button',{name:'归档网络'}).click()
@@ -179,6 +186,51 @@ async function main(){
  await page.click('[data-tab=archive]')
  await act('unarchive')
  await page.locator('.selected [aria-checked=false]').waitFor()
+ // A stopped application can be saved without exposing a listener. Keep the
+ // chosen protocol, endpoint and filter when the user starts it and refreshes.
+ const late=http.createServer((req,res)=>{res.setHeader('Connection','close');res.end('late-application')})
+ const spare=net.createServer(),latePort=await listen(spare)
+ await new Promise(resolve=>spare.close(resolve))
+ try{
+  await act('discover')
+  await page.selectOption('[name=proto]','tcp')
+  await page.selectOption('[name=entry]','127.0.0.2:'+extra[0])
+  await page.locator('[name=filter]').fill(String(latePort))
+  await page.locator('[data-act=prepare]').waitFor()
+  await frame('prepare',390)
+  await act('prepare')
+  assert.equal(await page.inputValue('[name=port]'),String(latePort))
+  assert.equal(await page.locator('#submit').textContent(),'保存为暂停')
+  assert.equal(await page.locator('[name=edges]:checked').inputValue(),'127.0.0.2:'+extra[0])
+  await page.fill('[name=name]','稍后启动')
+  await page.locator('#submit').click()
+  await page.locator('.head h2').filter({hasText:'稍后启动'}).waitFor()
+  await page.locator('.selected [aria-checked=false]').waitFor()
+  const stored=await (await fetch(base+'/status')).json()
+  const saved=stored.current.Items.at(-1)
+  assert.equal(saved.Enabled,false)
+  assert.equal(stored.nodes.find(n=>n.edge==='127.0.0.2'&&n.port===extra[0]).ready,false)
+  await act('discover')
+  await page.selectOption('[name=proto]','tcp')
+  await page.selectOption('[name=entry]','127.0.0.2:'+extra[0])
+  await page.locator('[name=filter]').fill(String(latePort))
+  await page.getByRole('button',{name:'查看 稍后启动'}).waitFor()
+  await listen(late,latePort)
+  await act('refresh-services')
+  await page.locator('.newPort').first().waitFor()
+  assert.equal(await page.inputValue('[name=filter]'),String(latePort))
+  assert.equal(await page.inputValue('[name=proto]'),'tcp')
+  assert.equal(await page.inputValue('[name=entry]'),'127.0.0.2:'+extra[0])
+  await frame('newly-opened',390)
+  await page.getByRole('button',{name:'按原配置启用'}).click()
+  await page.locator('.route.ready').waitFor()
+  assert.equal(await(await fetch('http://127.0.0.2:'+extra[0])).text(),'late-application')
+  const live=await (await fetch(base+'/status')).json()
+  assert.equal(live.current.Items.length,stored.current.Items.length)
+  assert.equal(live.current.Items.at(-1).ID,saved.ID)
+  await page.locator('.selected [role=switch]').click()
+  await page.locator('.selected [aria-checked=false]').waitFor()
+ }finally{late.close()}
  await page.click('[data-tab=history]')
  await act('restore-1')
  await page.locator('dialog[open]').waitFor()
@@ -193,7 +245,7 @@ async function main(){
   await page.locator('dialog').waitFor({state:'hidden'})
  }
  assert.deepEqual(errors,[])
- console.log('PASS: join, archive and restore organization, one-click, data path, copy, resume with allowlist, toggle, keyboard, share, visitor, repeat import, web, polling, archive, history, layout')
+ console.log('PASS: first join to picker, offline preparation, refresh and new service, archive and restore organization, one-click, data path, copy, resume with allowlist, toggle, keyboard, share, visitor, repeat import, web, polling, archive, history, layout')
  if(process.env.PANEL_LOAD==='1')await require('./relay-load.cjs')(base,accessPort,relays[1])
 }
 main().catch(async e=>{

@@ -124,7 +124,7 @@ function renderUpdate(){
  const p=u.Policy,policy={auto:'空闲自动安装',notify:'仅提醒',fixed:'固定当前版本'}[p.Mode]
  const pending=['ready','waiting','available','skipped'].includes(u.Phase)
  let buttons=''
- if(!['checking','downloading','installing'].includes(u.Phase))buttons+=btn('update-check','检查更新')
+ if(!['checking','downloading','installing'].includes(u.Phase))buttons+=btn('update-check',u.Phase==='failed'?'重新检查':'检查更新')
  if(['checking','downloading'].includes(u.Phase))buttons+=btn('update-cancel','取消')
  if(pending){
   if(u.Phase!=='skipped')buttons+=btn('update-skip','跳过此版')
@@ -133,7 +133,7 @@ function renderUpdate(){
  }
  put('updates','<article class="work"><div class="spread head"><div><h2>RCFRP　v'+esc(data.version)+'</h2><p>'+policy+' · '+(p.Channel==='stable'?'稳定版':'含预览版')+' · '+(p.Source?'组织镜像':'GitHub Releases')+'</p></div>'+btn('update-options','更新设置')+'</div><div class="log updateMain"><h2>'+esc(label[u.Phase]||u.Phase)+'</h2>'+
   (u.Latest?'<p>签名已验证　v'+esc(u.Latest)+'</p>':'')+
-  (u.Phase==='downloading'?'<progress value="'+u.Progress+'" max="100"></progress> '+u.Progress+'%':'')+
+  (u.Phase==='downloading'?'<progress aria-label="安装包下载进度" value="'+u.Progress+'" max="100"></progress><div class="download">'+u.Progress+'%　'+(u.Received/1048576).toFixed(1)+' / '+(u.Size/1048576).toFixed(1)+' MiB</div><p>短暂断流会自动重试。下载和校验期间，隧道保持运行。</p>':'')+
   (u.Error?'<p class="warn">'+esc(u.Error)+'</p>':'')+
   (u.Phase==='waiting'?'<p>等待会话结束并连续空闲 60 秒。现在安装也会保留活动会话。</p>':'')+
   (u.Checked?'<p>上次检查　'+new Date(u.Checked).toLocaleString()+'</p>':'')+

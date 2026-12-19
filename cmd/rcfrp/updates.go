@@ -24,6 +24,7 @@ type updateStatus struct {
 	Policy                                  update.Policy
 	Phase, Latest, Notes, Error, LastResult string
 	Progress                                int
+	Received, Size                          int64
 	Checked                                 int64
 }
 type updateCommand struct {
@@ -175,6 +176,9 @@ func (u *updater) command(cmd updateCommand) error {
 
 func (u *updater) failLocked(e error) {
 	u.view.Error = e.Error()
+	if errors.Is(e, context.DeadlineExceeded) {
+		u.view.Error = "更新传输超时，请重试或在更新设置中指定组织镜像。"
+	}
 	u.view.Phase = "failed"
 	u.archive = nil
 	u.next = time.Now().Add(6 * time.Hour)
@@ -219,6 +223,7 @@ func (u *updater) checkLocked() {
 func (u *updater) downloadLocked() {
 	u.view.Phase = "downloading"
 	u.view.Progress = 0
+	u.view.Received, u.view.Size = 0, u.release.Asset.Bytes
 	ctx, cancel := context.WithCancel(u.ctx)
 	u.cancel = cancel
 	epoch, release := u.epoch, u.release
@@ -228,6 +233,7 @@ func (u *updater) downloadLocked() {
 			u.mu.Lock()
 			defer u.mu.Unlock()
 			if epoch == u.epoch {
+				u.view.Received = total
 				u.view.Progress = min(100, int(total*100/release.Asset.Bytes))
 			}
 		})

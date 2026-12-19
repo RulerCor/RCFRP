@@ -1,3 +1,21 @@
+# RCFRP v0.3.1
+
+## 更快启用与可靠更新
+
+- 首次加入组织后直接选择本机应用。按进程名或端口搜索，核对入口和访问范围后点「一键启用」。再次使用时直接拨动隧道开关，或在 Windows 托盘右键启停。
+- 应用还没运行时，搜索目标端口并选择「预填端口」，可以先保存为暂停。刷新时保留筛选条件，标出新发现的服务。「按原配置启用」会保留原有入口与白名单。
+- 更新显示下载量和进度。大包分段传输，短暂中断会自动重试。官方源支持通过 GitHub API 获取发行文件。安装前仍会验证签名和完整文件摘要。
+- 管理员可从 GitHub 或本地正式发行包生成经过验证的 HTTPS 镜像目录。配置与接入格式不变。v0.3.0 若因旧版下载超时而无法更新，退出空闲客户端后安装新版，或使用组织镜像。
+
+## Faster setup and reliable updates
+
+- Pick an application immediately after joining your first network. Review the endpoints and exposure before enabling it. Toggle saved services from the console or the Windows tray.
+- Prepare a paused tunnel by port before starting an application. Refresh keeps the filters and marks new listeners. Resuming an existing profile preserves its endpoints and source allowlist.
+- See download size and progress. Large packages use range requests with bounded retries. GitHub's release API provides a second official download path. Signature and full archive verification still precede installation.
+- Administrators can stage a verified HTTPS mirror from GitHub or a local release. Configuration formats are unchanged. If the previous v0.3.0 downloader times out, close the idle client and run Setup or use an organization mirror.
+
+[使用指南 / Quick start](https://github.com/RulerCor/RCFRP/blob/v0.3.1/docs/deployment.md) · [软件更新 / Updates](https://github.com/RulerCor/RCFRP/blob/v0.3.1/docs/updates.md)
+
 # RCFRP v0.3.0
 
 ## 一键启用与多入口分流

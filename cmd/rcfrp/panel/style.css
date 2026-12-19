@@ -151,6 +151,14 @@ dialog .foot button:first-child{margin-right:auto}
 .saved>div{min-width:0;flex:1 1 180px}
 .saved span{font-size:15px}
 .saved button{white-space:nowrap}
+.serviceFilter{grid-template-columns:minmax(0,1fr) minmax(100px,30%);gap:8px}
+.scan{gap:6px;flex-wrap:wrap}.scan .line{margin-left:auto;gap:8px}
+.scan button{min-height:40px;padding:6px 12px;font-size:15px}
+.scan span{color:var(--green);font-weight:600}
+.newPort{display:inline-block;background:#dcf5e9;color:#07553f;border-left:3px solid var(--green);padding:1px 6px;margin-right:7px;font-weight:650;font-size:14px}
+.prepare{margin-top:12px}.prepare button{overflow-wrap:anywhere}
+.updateMain progress{display:block;margin-top:14px;max-width:100%}
+.updateMain .download{font:16px/1.6 var(--mono)}
 @media(max-width:620px){
  .service .saved button{flex:0 0 100%}
  .head .line{gap:7px}.head .line button{padding-inline:8px;white-space:nowrap}#quickCopy{flex:1;display:flex}

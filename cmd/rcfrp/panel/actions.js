@@ -88,6 +88,8 @@ function option(k,t,on=false){return '<option value="'+esc(k)+'" '+(on?'selected
 function sameService(s){
  return data.current.Items.filter(p=>!p.Archived&&!visitor(p)&&loopback(p)&&(p.Host==='::1')===(s.Host==='::1')&&p.Port===s.Port&&protocol(p).toLowerCase()===s.Protocol)
 }
+const listSignature=()=>JSON.stringify(data.nodes.map(n=>[n.group,key(n)]))
+const serviceKey=s=>[s.Protocol,target(s),s.Process].join('/')
 function serviceRows(){
  const query=val('filter').toLowerCase(),chosen=val('entry'),mode=val('proto')
  const rows=localList.map((s,i)=>{
@@ -102,22 +104,52 @@ function serviceRows(){
    return '<div class="saved"><div><strong>'+esc(p.Name)+' · '+liveState(p)+'</strong><span>'+esc(describe(p)+' · '+allowed(p))+'</span><code>'+esc(p.Edges.join(' / '))+'</code></div>'+
     (canStart?btn('resume-'+i+'-'+p.ID,'按原配置启用','primary'):btn('locate-'+p.ID,'查看隧道'))+'</div>'
   }).join('')
-  return '<div class="service"><div><strong>'+esc(s.Process||'本机应用')+'　'+s.Protocol.toUpperCase()+' '+s.Port+(s.Host?' · IPv6':'')+'</strong><code>'+title+'</code></div><div class="line">'+
+  const recent=task.recent.has(serviceKey(s))?'<span class="newPort">新发现</span>':''
+  return '<div class="service"><div><strong>'+recent+esc(s.Process||'本机应用')+'　'+s.Protocol.toUpperCase()+' '+s.Port+(s.Host?' · IPv6':'')+'</strong><code>'+title+'</code></div><div class="line">'+
    '<button type="button" data-act="pick-'+i+'">'+(matches.length?'另建隧道':fast?'配置':'设置隧道')+'</button>'+
    (fast?'<button type="button" class="primary" data-act="fast-'+i+'">一键启用</button>':'')+'</div>'+saved+'</div>'
  }).join('')
- put('services',rows||'<p class="log">没有匹配的本机监听。可以刷新列表，或手动输入端口。</p>')
+ let empty='<p class="log">没有匹配的本机服务。请启动应用后刷新，也可以搜索端口提前保存隧道。</p>'
+ const port=Number(query)
+ if(!rows&&/^\d{1,5}$/.test(query)&&port>0&&port<=65535&&port!==17890){
+  const prior=data.current.Items.filter(p=>!p.Archived&&!visitor(p)&&loopback(p)&&p.Port===port&&(!mode||protocol(p).toLowerCase()===mode))
+  empty='<div class="log"><strong>未检测到端口 '+port+' 的监听</strong><p>启动应用后点「刷新列表」，或提前保存配置。保存时不会开放公网入口。</p><div class="line prepare">'+
+   (prior.length?prior.map(p=>btn('locate-'+p.ID,'查看 '+esc(p.Name))).join(''):btn('prepare','预填端口 '+port))+'</div></div>'
+ }
+ put('services',rows||empty)
+ $('services').scrollTop=0
 }
-async function discover(){
+async function discover(again=false){
+ const old=again?{query:val('filter'),mode:val('proto'),entry:val('entry'),keys:new Set(localList.map(serviceKey))}:null
  const loading={Action:'loading'}
  modal('从本机选择服务','<p>正在读取本机监听端口…</p>',loading)
- const response=await fetchPost('services',{})
- localList=(await response.json()).filter(s=>!data.current.Items.some(p=>visitor(p)&&p.Enabled&&data.access[p.ID]?.Bound&&protocol(p).toLowerCase()===s.Protocol&&!s.Host&&s.Port===p.Port))
+ let entries
+ try{
+  const response=await fetchPost('services',{})
+  entries=await response.json()
+ }catch(e){
+  if(!dlg.open||task!==loading)return
+  modal('从本机选择服务','<p>暂时无法读取本机监听端口。也可以手动设置隧道。</p><div class="line">'+btn('discover','重新读取')+btn('new','手动新建')+'</div>',{Action:'unavailable'})
+  return
+ }
  if(!dlg.open||task!==loading)return
- localList.sort((a,b)=>Number(!sameService(a).length)-Number(!sameService(b).length)||Number(sensitive(a))-Number(sensitive(b))||Number(a.Port>=49152)-Number(b.Port>=49152)||a.Port-b.Port)
- modal('从本机选择服务','<div class="dialogFields"><input type="search" name="filter" aria-label="搜索进程或端口" placeholder="搜索进程或端口" autofocus><select name="proto" aria-label="筛选协议"><option value="">所有协议</option><option>tcp</option><option>udp</option></select></div>'+
+ localList=entries.filter(s=>!data.current.Items.some(p=>visitor(p)&&p.Enabled&&data.access[p.ID]?.Bound&&protocol(p).toLowerCase()===s.Protocol&&!s.Host&&s.Port===p.Port))
+ const recent=new Set(old?localList.map(serviceKey).filter(k=>!old.keys.has(k)):[])
+ localList.sort((a,b)=>Number(recent.has(serviceKey(b)))-Number(recent.has(serviceKey(a)))||Number(!sameService(a).length)-Number(!sameService(b).length)||Number(sensitive(a))-Number(sensitive(b))||Number(a.Port>=49152)-Number(b.Port>=49152)||a.Port-b.Port)
+ modal('从本机选择服务','<div class="dialogFields serviceFilter"><input type="search" name="filter" aria-label="搜索进程或端口" placeholder="搜索进程或端口" autofocus><select name="proto" aria-label="筛选协议"><option value="">全部</option><option value="tcp">TCP</option><option value="udp">UDP</option></select></div>'+
  '<label>公网入口<select name="entry">'+option('','自动选择同一网络的同号空闲入口')+data.nodes.map(n=>option(key(n),(n.org||'本地')+' · '+key(n))).join('')+'</select></label>'+
- '<p class="summary">一键启用将立即允许所有来源通过所示公网地址访问本机服务。请确认应用有身份验证。需要限 IP 或绑定域名时选择「配置」。</p><div id="services"></div><div class="line"><button type="button" data-act="discover">刷新列表</button><button type="button" data-act="new">手动新建</button></div>',{Action:'discover'})
+ '<p class="summary">「一键启用」允许所有来源访问，请先开启应用认证。可在「配置」中限制来源。「按原配置启用」保留原入口和访问限制。</p>'+
+ '<div class="spread scan"><span role="status">'+(old?'新发现 '+recent.size+' 项':'')+'</span><div class="line">'+btn('new','手动新建')+btn('refresh-services','刷新列表')+'</div></div><div id="services"></div>',{Action:'discover',recent,network:listSignature()})
+ if(old){
+  field('filter').value=old.query;field('proto').value=old.mode
+  if(old.entry){
+   if(!data.nodes.some(n=>key(n)===old.entry)){
+    const missing=new Option('原入口不可用，请重新选择',old.entry)
+    missing.disabled=true;field('entry').add(missing)
+   }
+   field('entry').value=old.entry
+  }
+ }
  for(const k of ['filter','proto','entry'])field(k).oninput=serviceRows
  serviceRows()
 }
@@ -126,9 +158,9 @@ function serviceItem(s){
  return {Name:serviceName(s).slice(0,48),Mode:s.Protocol,Host:s.Host,Port:s.Port,Edges:edges}
 }
 function editor(p=null,kind='create'){
- const edit=kind==='edit',importing=kind==='import'
+ const edit=kind==='edit',importing=kind==='import',prepare=kind==='prepare'
  const from=p||{Name:'',Mode:'tcp',Port:'',Edges:[]}
- modal(edit?'编辑隧道':importing?'导入为新隧道':'新建隧道',
+ modal(edit?'编辑隧道':prepare?'预先保存隧道':importing?'导入为新隧道':'新建隧道',
   '<div class="dialogFields"><label>转发方式<select name="mode">'+Object.entries(modes).map(([k,v])=>option(k,v,(from.AutoTLS?'webtls':from.Mode)===k)).join('')+'</select></label>'+
   '<label>目标端口<input name="port" type="number" inputmode="numeric" min="1" max="65535" required placeholder="例如 8080" value="'+esc(from.Port)+'" autofocus></label></div>'+
   '<label>隧道名称<input name="name" maxlength="48" placeholder="可留空，自动按服务命名" value="'+esc(from.Name)+'"></label>'+
@@ -136,8 +168,8 @@ function editor(p=null,kind='create'){
   '<fieldset><legend>公网入口</legend><div id="choices"></div></fieldset>'+
   '<details '+(from.Host||from.Allow?.length||from.Proxy?'open':'')+'><summary>局域网地址、来源限制与真实 IP</summary><label>目标地址 · 本机或私有 IPv4<input name="host" value="'+esc(from.Host||'')+'" placeholder="本机 127.0.0.1、::1 或局域网 IP"></label>'+
   '<label>允许的来源 IP 或网段<input name="allow" value="'+esc((from.Allow||[]).join(', '))+'" placeholder="留空允许所有来源，多个用逗号分隔"></label><p>例如 192.0.2.1, 198.51.100.0/24。按中继实际看到的地址匹配。</p><label id="proxyField">向后端发送真实来源地址<select name="proxy">'+option('','关闭')+option('v1','PROXY v1 · TCP',from.Proxy==='v1')+option('v2','PROXY v2',from.Proxy==='v2')+'</select></label><p id="proxyHint">仅在后端已支持 PROXY 协议时开启，否则应用将无法连接。</p></details>'+
-  '<div class="summary" id="summary"></div>',{Action:edit||importing?'save':'create',Item:{ID:edit?p.ID:''}},
-  edit?(p.Enabled?'保存并应用':'保存修改'):importing?'导入并暂停':'创建并启用')
+  '<div class="summary" id="summary"></div>',{Action:edit||importing||prepare?'save':'create',Item:{ID:edit?p.ID:''}},
+  edit?(p.Enabled?'保存并应用':'保存修改'):importing?'导入并暂停':prepare?'保存为暂停':'创建并启用')
  let manual=edit||importing||from.Edges.length>0
  const getValues=()=>({ID:edit?p.ID:'',Port:Number(val('port')),Domain:val('domain').toLowerCase(),Mode:val('mode')==='webtls'?'https':val('mode'),AutoTLS:val('mode')==='webtls'})
  const drawOptions=()=>{
@@ -164,7 +196,7 @@ function editor(p=null,kind='create'){
   $('webTip').textContent=p.AutoTLS?'将自有域名指向所选中继的 TCP 443。首次请求时申请公开证书，客户端解密后转发至 HTTP 服务。域名会写入公开证书日志。':p.Mode==='https'?'按 SNI 透传 TLS。请将域名解析到中继，并在目标服务配置匹配证书。':'请将域名解析到中继。测试域名由 sslip.io 提供，无需注册，依赖第三方解析。'
   const edges=new FormData(form).getAll('edges')
   const caution=sensitive({...p,Process:from.Process})?'管理或数据端口建议限制来源，并开启应用认证。':''
-  const exposure=importing||edit&&!from.Enabled?'保存后保持暂停。':'启用后允许'+(val('allow')?'指定来源':'所有来源')+'访问。'
+  const exposure=importing||prepare||edit&&!from.Enabled?'保存后保持暂停。':'启用后允许'+(val('allow')?'指定来源':'所有来源')+'访问。'
   $('summary').innerHTML='<b>'+esc(protocol(p)+'　'+(edges.join('、')||'请先选择入口')+' → '+hostLabel(val('host'))+':'+(val('port')||'…'))+'</b>'+exposure+'<span class="warning">'+caution+'</span>'
  }
  $('body').oninput=e=>{
@@ -215,7 +247,12 @@ async function action(a){
  if(a==='close'){dlg.close();return}
  if(!data)throw Error('正在连接本地客户端')
  const p=current()
- if(a==='discover'){await discover();return}
+ if(a==='discover'||a==='refresh-services'){await discover(a==='refresh-services');return}
+ if(task?.Action==='discover'&&dlg.open&&a!=='new'&&!a.startsWith('locate-')&&(task.network!==listSignature()||version!==data.current.Version))throw Error('网络或隧道已变化，请刷新列表后再操作')
+ if(a==='prepare'){
+  const s={Port:Number(val('filter')),Protocol:val('proto')||'tcp',Host:''}
+  editor(serviceItem(s),'prepare');return
+ }
  if(a.startsWith('locate-')){
   id=a.slice(7);tab='work';$('search').value='';dlg.close();render();return
  }
@@ -313,7 +350,7 @@ async function importFile(f,networkOnly=false){
   if(v.Schema!==1||typeof v.Name!=='string')throw Error()
   if(Array.isArray(v.Nodes)&&v.Nodes.length>0&&v.Nodes.length<=64){
    pairing=v
-   modal('加入组织网络','<h3>'+esc(v.Name)+'</h3><p>仅导入可信管理员提供的文件。客户端将连接下列节点，启用隧道后才会监听公网端口。</p>'+v.Nodes.map(n=>'<p><code>'+esc(n.Host)+'</code> · 控制 '+esc(n.Control)+' · 公网 '+esc([n.Public,...(n.Ports||[])].join('、'))+'</p>').join(''),{Action:'join'},'确认加入')
+   modal('加入组织网络','<h3>'+esc(v.Name)+'</h3><p>仅导入可信管理员提供的文件。客户端将连接下列节点，启用隧道后才会监听公网端口。</p>'+v.Nodes.map(n=>'<p><code>'+esc(n.Host)+'</code> · 控制 '+esc(n.Control)+' · 公网 '+esc([n.Public,...(n.Ports||[])].join('、'))+'</p>').join(''),{Action:'join'},data.nodes.length?'确认加入':'确认加入并选择应用')
    return
   }
   if(networkOnly||f.size>65536)throw Error()
@@ -350,7 +387,7 @@ document.addEventListener('drop',e=>{
 })
 form.onsubmit=e=>{
  e.preventDefault()
- if(!task||['discover','copy'].includes(task.Action))return
+ if(!task||['discover','copy','loading','unavailable'].includes(task.Action))return
  const paused=e.submitter===$('paused')&&!$('paused').hidden
  run(async()=>{
   if(task.Action==='settings'){await update('settings',{Mode:val('policy'),Channel:val('channel'),Source:val('source')});notify('更新设置已保存');return}
@@ -369,7 +406,11 @@ form.onsubmit=e=>{
    return
   }
   if(task.Action==='join'){
-   await fetchPost('join',pairing);pairing=null;tab='work';dlg.close();await refresh();notify('已加入网络，可选择本机服务')
+   const first=!data.nodes.length
+   await fetchPost('join',pairing);pairing=null;tab='work';dlg.close()
+   const ready=await refresh()
+   if(first&&ready&&data.nodes.length)await discover()
+   else notify('已加入网络，可选择本机服务')
    return
   }
   let cmd=task

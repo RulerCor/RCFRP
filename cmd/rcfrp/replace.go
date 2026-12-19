@@ -30,9 +30,10 @@ type updateResult struct {
 	Success          bool
 }
 type updateJob struct {
-	Channel   string
-	Revision  int
-	Listeners []string
+	ShowWindow bool
+	Channel    string
+	Revision   int
+	Listeners  []string
 }
 
 func exeName() string {
@@ -42,7 +43,8 @@ func exeName() string {
 	return "rcfrp"
 }
 func (r *router) quietLocked(now time.Time, immediate bool) bool {
-	if r.draining || r.generating.Load() || len(r.slots) > 0 || !immediate && now.Sub(r.lastBusy) < time.Minute {
+	r.pruneReservations(now)
+	if r.uiBusy.Load() || len(r.reservations) > 0 || r.draining || r.generating.Load() || len(r.slots) > 0 || !immediate && now.Sub(r.lastBusy) < time.Minute {
 		return false
 	}
 	for _, n := range r.nodes {
@@ -58,7 +60,7 @@ func (r *router) quiet(now time.Time, immediate bool) bool {
 	return r.quietLocked(now, immediate)
 }
 func (r *router) jobLocked(channel string) updateJob {
-	job := updateJob{Channel: channel, Revision: r.book.Current.Version}
+	job := updateJob{ShowWindow: r.uiVisible.Load(), Channel: channel, Revision: r.book.Current.Version}
 	for _, n := range r.nodes {
 		for _, proto := range []string{"tcp", "udp"} {
 			if ready, _ := n.status(proto); ready {
@@ -222,6 +224,9 @@ func recordResult(version, message string, success bool) {
 func startNew(target, version string, job updateJob) error {
 	boot := rand.Text()
 	cmd := exec.Command(target)
+	if job.ShowWindow && runtime.GOOS == "windows" {
+		cmd.Args = append(cmd.Args, "-open")
+	}
 	cmd.Env = append(os.Environ(), "RCFRP_BOOT="+boot)
 	if err := cmd.Start(); err != nil {
 		return err
@@ -241,7 +246,7 @@ func startNew(target, version string, job updateJob) error {
 		case <-end.C:
 			cmd.Process.Kill()
 			<-exit
-			return errors.New("面板或原有入口未恢复")
+			return errors.New("本机进程或原有入口未恢复")
 		case <-tick.C:
 			if healthy(client, boot, version, job) {
 				healthyCount++

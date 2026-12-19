@@ -29,13 +29,8 @@ go vet -tags noweb ./...
 go build -trimpath -tags noweb -ldflags '-s -w' -o dist/rcfrps.exe ./cmd/rcfrps
 $env:SMART_TEST_FRPS=(Resolve-Path dist/rcfrps.exe).Path
 go test -tags noweb -count=1 -v ./... | Tee-Object dist/tests.log
-try {
- & $Windres --target=pe-x86-64 "-DFILE_VERSION=$($version.Replace('.',',')),0" "-DVERSION_TEXT=\`"$version\`"" -i packaging/app.rc -o $resource
- go build -trimpath -tags noweb -ldflags '-s -w -H=windowsgui' -o dist/RCFRP.exe ./cmd/rcfrp
-} finally {
- if(Test-Path -LiteralPath $resource){Remove-Item -LiteralPath $resource}
-}
-if((Get-Item dist/RCFRP.exe).VersionInfo.ProductVersion -ne $version){throw 'Executable version mismatch'}
+& "$PSScriptRoot/test-desktop.ps1" | Tee-Object -FilePath 'dist/desktop-tests.log'
+& "$PSScriptRoot/build-windows.ps1" -Windres $Windres -Output 'dist/RCFRP.exe'
 & $Compiler /Q "/DReleaseVersion=$version" packaging/setup.iss
 if(!(Test-Path "$release/$name-Windows-x64-Setup.exe")){throw 'Missing installer'}
 New-RCFRPPortableArchive -Path "$release/$name-Windows-x64.zip"

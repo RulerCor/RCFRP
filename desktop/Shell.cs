@@ -1,0 +1,477 @@
+// SPDX-License-Identifier: Apache-2.0
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Map = System.Collections.Generic.Dictionary<string,object>;
+
+namespace RCFRP
+{
+    internal partial class Shell : Window
+    {
+        readonly ICore core;
+        readonly Grid window = new Grid(), layer = new Grid();
+        readonly Border surface = new Border(), menu = new Border();
+        readonly TextBlock feedback = T("",15,Text);
+        readonly TextBlock footerAction = T("",15,Text,true);
+        readonly Border strip = new Border();
+        readonly DispatcherTimer timer = new DispatcherTimer { Interval=TimeSpan.FromSeconds(2) };
+        readonly List<Action> live = new List<Action>();
+        readonly Queue<Func<Task>> imports = new Queue<Func<Task>>();
+        readonly Queue<double> samples = new Queue<double>();
+        readonly Stopwatch clock = Stopwatch.StartNew();
+        long feedbackEnd;
+        Map data;
+        string page="tunnels",selected="",stamp="",filter="",serviceFilter="",protocolFilter="",choice="";
+        bool balanced,busy,refreshing,narrow,compact,failed;
+        int serial,editVersion;
+        ScrollViewer scroller;
+        Button defaultButton;
+        TextBlock errorText;
+        TextBox search;
+        IInputElement restoreFocus;
+        FrameworkElement modal;
+        bool InDialog {get{return modal!=null;}}
+        Map Current {get{return data.Obj("current");}}
+        int Revision {get{return Current.N("Version");}}
+        List<Map> Profiles {get{return Current.Rows("Items");}}
+        List<Map> Nodes {get{return data.Rows("nodes");}}
+        Map Update {get{return data.Obj("update");}}
+        Map Selected {get{return Profiles.FirstOrDefault(p=>p.S("ID")==selected);}}
+        double Pad {get{return compact?18:28;}}
+        internal Shell(ICore channel)
+        {
+            core=channel;
+            Title="RCFRP";
+            using(var stream=Program.Resource("Icon"))
+                Icon=BitmapFrame.Create(stream,BitmapCreateOptions.PreservePixelFormat,BitmapCacheOption.OnLoad);
+            var work=SystemParameters.WorkArea;
+            Width=Math.Min(1180,work.Width-16);
+            Height=Math.Min(780,work.Height-16);
+            MinWidth=Math.Min(820,Math.Max(720,work.Width-16));
+            MinHeight=Math.Min(550,Math.Max(450,work.Height-16));
+            WindowStartupLocation=WindowStartupLocation.CenterScreen;
+            FontFamily=UI;
+            FontSize=15;
+            Background=Paper;
+            window.Background=Paper;
+            Foreground=Ink;
+            UseLayoutRounding=true;
+            SnapsToDevicePixels=true;
+            TextOptions.SetTextFormattingMode(this,TextFormattingMode.Display);
+            menu.Background=Coal;
+            strip.Background=White;
+            strip.BorderBrush=Line;
+            strip.BorderThickness=new Thickness(0,1,0,0);
+            strip.Padding=new Thickness(20,10,20,10);
+            strip.Child=Columns("* a",Right(feedback,10),footerAction);
+            AutomationProperties.SetLiveSetting(feedback,AutomationLiveSetting.Polite);
+            var main=Dock(surface,null,strip);
+            layer.Children.Add(Columns("a *",menu,main));
+            window.Children.Add(layer);
+            Content=window;
+            SizeChanged+=delegate
+            {
+                bool a=ActualWidth<1040, b=ActualWidth<955;
+                if(narrow!=a || compact!=b)
+                {
+                    narrow=a;compact=b;
+                    if(data!=null)Draw(true);
+                }
+                if(modal!=null)modal.MaxWidth=Math.Max(380,ActualWidth-50);
+            };
+            Closing+=delegate(object sender,System.ComponentModel.CancelEventArgs e)
+            {
+                if(Application.Current.Dispatcher.HasShutdownStarted)return;
+                e.Cancel=true;
+                Hide();
+                timer.Stop();
+                StateChangedInShell();
+            };
+            PreviewKeyDown+=Keys;
+            AllowDrop=true;
+            PreviewDragOver+=delegate(object sender,DragEventArgs e) {
+                e.Effects=e.Data.GetDataPresent(DataFormats.FileDrop)?DragDropEffects.Copy:DragDropEffects.None;
+                e.Handled=true;
+            };
+            Drop+=delegate(object sender,DragEventArgs e) {
+                string[] files=e.Data.GetData(DataFormats.FileDrop) as string[];
+                if(files!=null)foreach(string path in files.Take(12))QueueImport(()=>ReviewDisk(path));
+                e.Handled=true;
+            };
+            timer.Tick+=async delegate
+            {
+                if(!busy&&!refreshing&&IsVisible&&WindowState!=WindowState.Minimized)
+                    await Refresh(false);
+                if(clock.ElapsedMilliseconds>feedbackEnd&&!failed&&!busy)Idle();
+            };
+            surface.Child=Box(T("正在读取本机工作区…",19,Ink,true),Paper,30);
+            Navigation();
+            Idle();
+        }
+
+        void Keys(object sender,KeyEventArgs e)
+        {
+            if(busy)return;
+            bool ctrl=(Keyboard.Modifiers&ModifierKeys.Control)!=0;
+            if(InDialog)
+            {
+                if(e.Key==Key.Escape){CloseDialog();e.Handled=true;}
+                else if(e.Key==Key.Enter&&ctrl&&defaultButton!=null&&defaultButton.IsEnabled)
+                {defaultButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));e.Handled=true;}
+                return;
+            }
+            if(data==null)return;
+            if(ctrl&&e.Key==Key.O){Browse();e.Handled=true;}
+            if(ctrl&&e.Key==Key.N){NewProfile();e.Handled=true;}
+            if(ctrl&&e.Key==Key.F&&search!=null){search.Focus();search.SelectAll();e.Handled=true;}
+            if(ctrl&&e.Key>=Key.D1&&e.Key<=Key.D6){Navigate(Sections[(int)e.Key-(int)Key.D1]);e.Handled=true;}
+            if(e.Key==Key.F5){RefreshPage();e.Handled=true;}
+        }
+
+        internal async void Present(string ticket)
+        {
+            try
+            {
+                if(!IsVisible)Show();
+                if(WindowState==WindowState.Minimized)WindowState=WindowState.Normal;
+                Activate();
+                StateChangedInShell();
+                timer.Start();
+                if(!String.IsNullOrEmpty(ticket))imports.Enqueue(()=>ReviewTicket(ticket));
+                if(!refreshing&&!busy)await Refresh(data==null);
+                ProcessImports();
+            }
+            catch(Exception e){Error(e);}
+        }
+
+        async void StateChangedInShell()
+        {
+            try{await core.Call("state",new {Visible=IsVisible,Editing=InDialog});}
+            catch(Exception){ /* The parent closes both pipes during replacement. */ }
+        }
+
+        void ScheduleImport(){Dispatcher.BeginInvoke(new Action(ProcessImports));}
+        void QueueImport(Func<Task> fn)
+        {
+            if(imports.Count>=16){Notify("待预览文件过多，请稍后再试。",true);return;}
+            imports.Enqueue(fn);
+            ProcessImports();
+        }
+        async void ProcessImports()
+        {
+            if(InDialog||data==null||busy||imports.Count==0)return;
+            await Perform(imports.Dequeue(),null);
+        }
+
+        async Task Perform(Func<Task> fn,Button source)
+        {
+            if(busy)return;
+            busy=true;
+            if(source!=null){source.IsEnabled=false;source.Cursor=Cursors.Wait;}
+            if(errorText!=null){errorText.Text="";errorText.Visibility=Visibility.Collapsed;}
+            Mouse.OverrideCursor=Cursors.AppStarting;
+            long before=feedbackEnd;
+            try { await fn(); }
+            catch(Exception e){Error(e);}
+            finally
+            {
+                Mouse.OverrideCursor=null;
+                if(source!=null){source.IsEnabled=true;source.ClearValue(Button.CursorProperty);}
+                busy=false;
+                if(before==feedbackEnd&&!failed&&feedbackEnd<clock.ElapsedMilliseconds)Idle();
+                if(imports.Count!=0&&!InDialog&&data!=null)
+                    ScheduleImport();
+            }
+        }
+        void Error(Exception e)
+        {
+            string msg=e is Notice?e.Message:"操作未完成，请检查文件或本机进程后重试。";
+            if(errorText!=null)
+            {
+                errorText.Text=msg;
+                errorText.Visibility=Visibility.Visible;
+            }
+            else Notify(msg,true);
+#if DESKTOP_TESTS
+            if(!(e is Notice))Console.Error.WriteLine(e);
+#endif
+        }
+        void Idle()
+        {
+            strip.Background=White;
+            feedback.Foreground=Text;
+            feedback.Text="关闭窗口后，隧道继续在托盘运行";
+            feedback.ToolTip="Ctrl + N 新建隧道    Ctrl + O 导入文件    Ctrl + F 搜索    F5 刷新";
+            footerAction.Text=data==null?"正在连接":Revision>0?"配置版本  "+Revision:"";
+        }
+        void Notify(string message,bool warning=false)
+        {
+            feedbackEnd=clock.ElapsedMilliseconds+(warning?9000:4500);
+            feedback.Foreground=warning?Red:Green;
+            strip.Background=warning?SoftRed:Mint;
+            feedback.Text=message;
+            feedback.ToolTip=message;
+            footerAction.Text=warning?"请检查":"";
+        }
+
+        static readonly string[] Sections={"tunnels","apps","network","archive","events","settings"};
+        static readonly string[] SectionTitles={"我的隧道","本机服务","组织网络","存档与历史","运行记录","设置与更新"};
+        void Navigation()
+        {
+            var nav=new StackPanel();
+            menu.Width=compact?158:196;
+            var word=H(Right(Brand(compact?30:35),9),Tech("RCFRP",compact?25:29,White,true));
+            nav.Children.Add(Gap(word,compact?16:21,29,0,28));
+            nav.Children.Add(Gap(Rule(DarkLine),16,0,16,18));
+            for(int i=0;i<Sections.Length;i++)
+            {
+                string key=Sections[i],label=SectionTitles[i];
+                bool current=page==key;
+                Brush color=current?Ink:White;
+                var b=Btn(label,()=>Navigate(key),"Nav",null,"nav."+key);
+                b.ToolTip=label+"    Ctrl + "+(i+1);
+                if(current){b.Background=Yellow;b.Foreground=Ink;b.BorderBrush=Yellow;}
+                var text=T(label,compact?15:16,color,current);
+                var marker=Update.S("Phase");
+                bool available=key=="settings"&&(marker=="waiting"||marker=="available"||marker=="ready");
+                b.Content=Columns("a * a",Right(Glyph(key,color,compact?18:20),compact?9:13),text,
+                    available?Dot(current?Coal:Yellow):null);
+                nav.Children.Add(Gap(b,compact?7:11,0,compact?7:11,4));
+                if(i==2)nav.Children.Add(Gap(Rule(DarkLine),16,11,16,14));
+            }
+            var open=Btn("导入文件",Browse,"Nav","import","import");
+            open.BorderBrush=ColorOf("#70797A");
+            open.HorizontalContentAlignment=HorizontalAlignment.Center;
+            open.ToolTip="导入组织接入、访问文件或隧道配置    Ctrl + O";
+            var version=Tech("v"+Program.Version,16,White);
+            var footer=V(open,compact?(FrameworkElement)Gap(versionClone(),2,12,0,0):Gap(Columns("* a",version,Flag(data==null||failed?"等待":"运行中",data==null||failed?Yellow:ColorOf("#7EE4BE"))),1,17,0,0));
+            menu.Child=Dock(Scroll(nav),null,Gap(footer,compact?10:15,10,compact?10:15,20));
+        }
+        TextBlock versionClone(){return Tech("RCFRP   v"+Program.Version,15,White);}
+        string Stamp()
+        {
+            var phases=Nodes.Select(n=>Endpoint(n)+n.S("phase")+n.S("udpPhase")+n.B("ready")+n.B("udpReady"));
+            var routes=Profiles.Select(p=>p.S("ID")+data.Obj("access").Obj(p.S("ID")).B("Bound")+Access(p).Rows("Paths").Any(x=>x.N("Sessions")>0)+Local(p)+
+                data.Obj("certificates").S(p.S("Domain"))+data.Obj("routeCertificates").S(p.S("ID")).Length);
+            var ev=data.Rows("events").LastOrDefault();
+            return Revision+"/"+String.Join(",",phases)+String.Join(",",routes)+data.Rows("archives").Count+
+                Update.S("Phase")+Update.S("Latest")+Update.S("LastResult")+Update.S("Checked")+
+                (page=="events"?ev.S("At"):"");
+        }
+        async Task<bool> Refresh(bool force)
+        {
+            int epoch=++serial;
+            refreshing=true;
+            try
+            {
+                var state=await core.Call("status",null) as Map;
+                if(epoch!=serial)return false;
+                if(state==null||state.S("product")!="RCFRP"||state.Obj("current")==null)
+                    throw new Notice("本机工作区未就绪。");
+                data=state;
+                samples.Enqueue(Throughput());
+                while(samples.Count>48)samples.Dequeue();
+                if(failed){force=true;failed=false;Notify("已重新连接本机核心");}
+                string now=Stamp();
+                if(force||stamp!=now){stamp=now;Draw(!force);}
+                else foreach(var repaint in live.ToArray())repaint();
+                if(!busy&&clock.ElapsedMilliseconds>feedbackEnd)Idle();
+                return true;
+            }
+            catch(Exception e)
+            {
+                if(epoch!=serial)return false;
+                failed=true;
+                Navigation();
+                Notify(e is Notice?e.Message:"正在恢复与本机核心的连接…",true);
+                if(data==null)
+                    surface.Child=Box(V(T("暂时无法读取工作区",22,Red,true),Below(Help("请检查本机客户端。可以稍后重试。")),
+                        Below(Btn("重试",RefreshPage,"Accent","refresh"))),Paper,28);
+#if DESKTOP_TESTS
+                if(!(e is Notice))Console.Error.WriteLine(e);
+#endif
+                return false;
+            }
+            finally
+            {
+                if(epoch==serial){refreshing=false;ProcessImports();}
+            }
+        }
+        async void RefreshPage()
+        {
+            if(busy)return;
+            await Perform(async delegate{
+                if(page=="apps")await Discover();
+                if(await Refresh(true))Notify("已刷新");
+            },null);
+        }
+        async void Navigate(string to)
+        {
+            if(busy||InDialog||data==null)return;
+            page=to;
+            Draw(false);
+            if(to=="apps")await Perform(Discover,null);
+            if(to=="settings")await Perform(async delegate {await ReadStartup();Draw(true);},null);
+        }
+        static TElement Find<TElement>(DependencyObject root,string id) where TElement:FrameworkElement
+        {
+            if(root==null)return null;
+            if(root is TElement&&AutomationProperties.GetAutomationId(root)==id)return (TElement)root;
+            for(int i=0;i<VisualTreeHelper.GetChildrenCount(root);i++)
+            {
+                var node=Find<TElement>(VisualTreeHelper.GetChild(root,i),id);
+                if(node!=null)return node;
+            }
+            return null;
+        }
+        void Draw(bool retain)
+        {
+            if(data==null)return;
+            double offset=retain&&scroller!=null?scroller.VerticalOffset:0;
+            var old=Keyboard.FocusedElement as FrameworkElement;
+            string focus=old==null||InDialog||!retain?"":AutomationProperties.GetAutomationId(old);
+            int caret=old is TextBox?((TextBox)old).CaretIndex:0;
+            live.Clear();
+            search=null;
+            Navigation();
+            string title=SectionTitles[Array.IndexOf(Sections,page)];
+            var actions=new StackPanel{Orientation=Orientation.Horizontal};
+            actions.VerticalAlignment=VerticalAlignment.Center;
+            FrameworkElement body;
+            switch(page)
+            {
+                case "apps":body=Services(actions);break;
+                case "network":body=Networks(actions);break;
+                case "archive":body=Archive(actions);break;
+                case "events":body=Events(actions);break;
+                case "settings":body=Settings(actions);break;
+                default:body=Tunnels(actions);break;
+            }
+            var bar=new Border { Width=5, Height=26, Background=Yellow, VerticalAlignment=VerticalAlignment.Center };
+            var heading=Columns("* a",H(Right(bar,12),T(title,compact?25:28,Ink,true)),actions);
+            scroller=Scroll(Gap(Box(body),Pad,0,Pad,Pad));
+            surface.Child=Dock(scroller,Gap(heading,Pad,compact?19:25,Pad,20));
+            if(offset>0)scroller.ScrollToVerticalOffset(offset);
+            foreach(var repaint in live.ToArray())repaint();
+            if(focus!="")Dispatcher.BeginInvoke(DispatcherPriority.Loaded,new Action(()=>{
+                if(InDialog)return;
+                var element=Find<FrameworkElement>(layer,focus);
+                if(element!=null&&element.Focus()&&element is TextBox)
+                    ((TextBox)element).CaretIndex=Math.Min(caret,((TextBox)element).Text.Length);
+            }));
+        }
+
+        void Dialog(string title,FrameworkElement contents,string submit,Func<Task> commit,
+            string alternative=null,Func<Task> secondary=null,FrameworkElement first=null)
+        {
+            if(modal==null)
+            {
+                restoreFocus=Keyboard.FocusedElement;
+                editVersion=Revision;
+            }
+            else window.Children.RemoveAt(1);
+            var overlay=new Grid{Background=ColorOf("#8513191A")};
+            var close=Btn("关闭",CloseDialog,"Quiet",null,"dialog.close");
+            close.Content=Glyph("close",Ink,22);
+            close.ToolTip="关闭    Esc";
+            var heading=Box(Columns("* a",T(title,23,Ink,true),close),White,0);
+            heading.Padding=new Thickness(26,16,18,14);
+            var inputs=Scroll(Gap(contents,26,18,26,18));
+            errorText=Identify(Help("",Red),"dialog.error");
+            errorText.Visibility=Visibility.Collapsed;
+            AutomationProperties.SetLiveSetting(errorText,AutomationLiveSetting.Assertive);
+            var buttons=H();
+            var cancel=Btn(commit==null?"关闭":"取消",CloseDialog,"Button",null,"dialog.cancel");
+            buttons.Children.Add(cancel);
+            if(secondary!=null)buttons.Children.Add(Gap(RunBtn(alternative,secondary,"Button",null,"dialog.alt"),9));
+            defaultButton=commit==null?null:RunBtn(submit,commit,"Accent",null,"dialog.submit");
+            if(defaultButton!=null)
+            {
+                defaultButton.ToolTip=submit+"    Ctrl + Enter";
+                buttons.Children.Add(Gap(defaultButton,9));
+            }
+            buttons.HorizontalAlignment=HorizontalAlignment.Right;
+            var foot=V(Rule(),Gap(errorText,26,12,24,0),Gap(buttons,26,15,26,18));
+            var frame=Box(Dock(inputs,V(heading,Rule()),foot),White,0,Coal,4);
+            frame.Width=620;
+            frame.HorizontalAlignment=HorizontalAlignment.Right;
+            frame.MaxWidth=Math.Max(380,ActualWidth-50);
+            modal=frame;
+            KeyboardNavigation.SetTabNavigation(frame,KeyboardNavigationMode.Cycle);
+            KeyboardNavigation.SetControlTabNavigation(frame,KeyboardNavigationMode.Cycle);
+            overlay.Children.Add(frame);
+            layer.IsHitTestVisible=false;
+            window.Children.Add(overlay);
+            StateChangedInShell();
+            if(SystemParameters.ClientAreaAnimation&&!SystemParameters.HighContrast)
+            {
+                var slide=new TranslateTransform();
+                frame.RenderTransform=slide;
+                slide.BeginAnimation(TranslateTransform.XProperty,new DoubleAnimation(26,0,TimeSpan.FromMilliseconds(150)){
+                    EasingFunction=new QuadraticEase { EasingMode=EasingMode.EaseOut },FillBehavior=FillBehavior.Stop});
+            }
+            Dispatcher.BeginInvoke(DispatcherPriority.Input,new Action(()=>{
+                if(modal==frame)
+                {
+                    if(first!=null)first.Focus();
+                    else cancel.Focus();
+                }
+            }));
+        }
+        void CloseDialog()
+        {
+            if(modal==null)return;
+            window.Children.RemoveAt(1);
+            modal=null;
+            defaultButton=null;
+            errorText=null;
+            layer.IsHitTestVisible=true;
+            StateChangedInShell();
+            if(restoreFocus!=null)Keyboard.Focus(restoreFocus);
+            restoreFocus=null;
+            ScheduleImport();
+        }
+        void Confirm(string title,string detail,string action,Func<Task> next)
+        {
+            Dialog(title,Note(detail,true),action,next);
+        }
+        async Task<bool> SaveChange(string action,Map item,Map detected=null,int restore=0)
+        {
+            int version=InDialog?editVersion:Revision;
+            await core.Call("change",new{Action=action,Item=item,Version=version,Detected=detected,Restore=restore});
+            CloseDialog();
+            if(action!="archive")
+            {
+                if(page!="tunnels"||action=="save"||action=="create"||action=="restore")filter="";
+                page="tunnels";
+                selected=action=="restore"?"":item.S("ID");
+            }
+            if(!await Refresh(true))
+            {
+                Notify("配置已保存，等待核心刷新状态。",true);
+                return false;
+            }
+            if(item!=null&&item.S("ID")==""&&(action=="save"||action=="create"))
+            {
+                selected=Profiles.LastOrDefault().S("ID");
+                Draw(false);
+            }
+            var changed=Selected;
+            if(changed!=null&&Visitor(changed)&&changed.B("Enabled")&&!Bound(changed))
+                Notify("本机端口已占用，请点击编辑并选择可用端口。",true);
+            else Notify(Current.S("Reason"));
+            return true;
+        }
+    }
+}

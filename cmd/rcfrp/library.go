@@ -18,18 +18,19 @@ import (
 
 // Bind to the actual endpoint, never to a mutable position in a file list.
 type profile struct {
-	ID       string
-	Name     string
-	Mode     string
-	Port     int
-	Host     string   `json:",omitempty"`
-	Domain   string   `json:",omitempty"`
-	AutoTLS  bool     `json:",omitempty"`
-	Proxy    string   `json:",omitempty"`
-	Allow    []string `json:",omitempty"`
-	Edges    []string
-	Enabled  bool
-	Archived bool
+	ID          string
+	Name        string
+	Mode        string
+	Port        int
+	Host        string   `json:",omitempty"`
+	Certificate string   `json:",omitempty"`
+	Domain      string   `json:",omitempty"`
+	AutoTLS     bool     `json:",omitempty"`
+	Proxy       string   `json:",omitempty"`
+	Allow       []string `json:",omitempty"`
+	Edges       []string
+	Enabled     bool
+	Archived    bool
 }
 type revision struct {
 	Version int
@@ -122,6 +123,7 @@ func (r *router) openLibrary(path string, initial []profile) error {
 			}
 		}
 	}
+	r.routeKeys, _ = r.identities(b.Current.Items, false)
 	r.book = &b
 	return nil
 }
@@ -241,9 +243,15 @@ func (r *router) apply(c change) error {
 	if len(next.History) > 50 {
 		next.History = next.History[:50]
 	}
+	keys, e := r.identities(items, true)
+	if e != nil {
+		return e
+	}
 	if e := r.persist(&next); e != nil {
 		return fmt.Errorf("保存失败，原配置仍有效：%w", e)
 	}
+	r.routeKeys = keys
+	clear(r.reservations)
 	r.book = &next
 	r.reconcile()
 	r.reconcileAccess()
@@ -254,7 +262,7 @@ func (r *router) apply(c change) error {
 }
 func (r *router) mutate(w http.ResponseWriter, q *http.Request) {
 	if !r.authorized(q) {
-		http.Error(w, "请从本机面板操作", 403)
+		http.Error(w, "请从本机客户端操作", 403)
 		return
 	}
 	buf, e := io.ReadAll(http.MaxBytesReader(w, q.Body, 65536))

@@ -19,22 +19,30 @@ SMART_TEST_FRPS="$PWD/dist/rcfrps" go test -tags noweb -count=1 ./...
 go vet -tags noweb ./...
 ```
 
-- `SMART_TEST_FRPS` 指向绝对路径，启用真实回环中继集成测试。Go 竞态测试可加入 `-race`，需要 CGO 和受支持的 C 工具链。
-- 空出本机端口 17890 后，可设置 `RCFRP_TEST_UPDATE=1` 执行临时签名、真实程序替换和回滚测试。Windows 交互式会话中可设置 `RCFRP_TEST_TRAY=1` 测试系统托盘图标的注册和移除。
-- 面板测试使用 Node.js 22+、Playwright 和 Chromium。浏览器路径可用 `BROWSER_EXE` 指定。测试通过本机临时网络运行。设置 `PANEL_LOAD=1` 追加 30 条并发连接测试及单节点退出后的建连验证。只反映当前机器回环性能。
-- Set an absolute `SMART_TEST_FRPS` path for real loopback integration. Race detection needs CGO and a supported C toolchain.
-- With local port 17890 free, set `RCFRP_TEST_UPDATE=1` for a disposable signed update, executable replacement and rollback test. Set `RCFRP_TEST_TRAY=1` in an interactive Windows session to exercise tray registration and removal.
-- Use Node.js 22+, Playwright and Chromium for console tests. Optionally set `BROWSER_EXE` to the browser path. The additional load test runs 30 connections over local relays, then repeats new dials after one relay exits. It measures local loopback performance only.
+- `SMART_TEST_FRPS` 指向中继的绝对路径，启用真实回环集成测试。使用 `-race` 需要 CGO 和受支持的 C 工具链。设置 `RCFRP_TEST_VOLUME=1` 可追加大流量独立访客验证，结果只反映本机回环。
+- 空出本机端口 17890 后，可设置 `RCFRP_TEST_UPDATE=1` 进行临时签名、程序替换和回滚测试。Windows 交互式会话中设置 `RCFRP_TEST_TRAY=1` 可测试托盘图标注册和移除。
+- Point `SMART_TEST_FRPS` at an absolute relay path to exercise loopback integration. Race detection requires CGO and a supported C toolchain. Set `RCFRP_TEST_VOLUME=1` for a larger independent visitor test. Local throughput does not predict WAN capacity.
+- Free local port 17890 before setting `RCFRP_TEST_UPDATE=1` for the disposable signed update and rollback test. Set `RCFRP_TEST_TRAY=1` in an interactive Windows session to test tray registration and removal.
 
-```sh
-PANEL_LOAD=1 node scripts/panel.test.cjs dist/rcfrp dist/rcfrps
+### Windows 桌面 / Windows desktop
+
+纯 Go 命令只构建核心。桌面构建需要 Windows x64、PowerShell 7.4+、.NET Framework 4.8 自带的 64 位 C# 编译器与 WPF，以及 GNU windres。运行下列命令可验证桌面操作并生成单文件客户端。构建脚本使用 `noweb,desktop` 编译标签将原生界面嵌入程序。可选图解生成需要 Python、ReportLab、pypdf、Pillow 和本机字体。
+
+The Go-only commands above build the core. For the single-file desktop program use Windows x64, PowerShell 7.4+, the .NET Framework 4.8 x64 C# compiler and WPF, and GNU windres. The script embeds the native shell with the `noweb,desktop` tags. Generating a local illustrated guide is optional and requires Python, ReportLab, pypdf, Pillow and system fonts.
+
+```powershell
+./scripts/test-desktop.ps1
+./scripts/build-windows.ps1
+# dist/dev/RCFRP.exe
+# Optional, after generating screenshots with test-desktop.ps1
+python scripts/guide.py
 ```
 
 ## 发布 / Release
 
-Windows 构建机需要 PowerShell 7.4+、Go、Git、GNU windres 和 Inno Setup 6。只从可信的干净源码构建。同步修改 `VERSION` 和 `CHANGELOG.md` 首节，提交后创建对应注释标签。保留旧的发行目录，使用全新检出打包。签名工具从当前 Windows 用户的 DPAPI 文件加载私钥，并核对源码中的公钥。私钥应单独安全保管，不能进入源码、构建目录、公开归档或发行包。
+Windows 构建机需要 PowerShell 7.4+、Go、Git、.NET Framework 4.8、GNU windres 和 Inno Setup 6。只从可信的干净源码构建。同步修改 `VERSION` 和 `CHANGELOG.md` 首节，提交后创建对应注释标签。保留旧的发行目录，使用全新检出打包。签名工具从当前 Windows 用户的 DPAPI 文件加载私钥，并核对源码中的公钥。私钥应单独安全保管，不能进入源码、构建目录、公开归档或发行包。
 
-On Windows use PowerShell 7.4+, Go, Git, GNU windres and Inno Setup 6. Build only from trusted clean source. Update `VERSION` and the first changelog section, commit and create the matching annotated tag. Preserve existing distribution directories and use a fresh checkout. The signer loads a DPAPI-protected key for the current Windows user and compares it to the embedded public key. Keep signing material separate from source, output and archives.
+On Windows use PowerShell 7.4+, Go, Git, .NET Framework 4.8, GNU windres and Inno Setup 6. Build only from trusted clean source. Update `VERSION` and the first changelog section, commit and create the matching annotated tag. Preserve existing distribution directories and use a fresh checkout. The signer loads a DPAPI-protected key for the current Windows user and compares it to the embedded public key. Keep signing material separate from source, output and archives.
 
 ```powershell
 ./scripts/release.ps1 -Compiler 'ISCC.exe' -SigningKey $env:RCFRP_SIGNING_KEY

@@ -4,11 +4,15 @@
 
 v0.3.0 首次提供自动更新。旧版需手动安装一次。备份工作目录，选择没有活动会话的时间，从托盘退出客户端。在原安装目录升级。便携版保留原有数据目录，只换同平台的程序文件。不要同时启动两份相同的接入配置。
 
-打开「更新 → 更新设置」，按需要选择策略和通道。启动约 10 秒后检查一次，此后每 6 小时检查。检查时只获取公开的版本文件，更新不上传接入配置。下载失败可重新检查。安装会短暂重启程序，网络恢复时间取决于中继和连接状况。
+升级至 0.4.0 后，Windows 使用 .NET Framework 4.8 原生窗口。0.3.x 可原地自动升级并保留已有隧道，关闭旧网页后从托盘打开。首次启动会在工作目录的 `.rcfrp-desktop/` 写入并核对桌面组件。自动更新只替换主程序，补装快捷方式和文件关联请运行新版安装器。
+
+打开「设置与更新 → 修改设置」，按需要选择策略和通道。启动约 10 秒后检查一次，此后每 6 小时检查。检查时只获取公开的版本文件，更新不上传接入配置。下载失败可重新检查。安装会短暂重启程序，网络恢复时间取决于中继和连接状况。
 
 Automatic updates begin with v0.3.0. Install this version manually on older systems. Back up the working directory, wait for an idle window, exit the client and install in place. For portable installs replace the executable and retain the working directory. Run only one instance of a given grant.
 
-Open the update tab and choose an install policy and channel. The first scheduled check runs about 10 seconds after startup, then every six hours. No local network files are sent to the update service. Retry failed downloads with a manual check. Installation restarts the program briefly. Reconnection time depends on relay availability.
+Windows 0.4.0 uses a native .NET Framework 4.8 window. Automatic upgrades from 0.3.x preserve profiles. Close any old browser tab and open the window from the tray. The program extracts and checks its desktop component under `.rcfrp-desktop/`. Automatic updates replace the main executable. Run Setup to add shortcuts or file associations.
+
+Open Settings and updates and choose an install policy and channel. The first scheduled check runs about 10 seconds after startup, then every six hours. No local network files are sent to the update service. Retry failed downloads with a manual check. Installation restarts the program briefly. Reconnection time depends on relay availability.
 
 | 策略 / Mode | 客户端 / Agent | systemd 中继 / Relay |
 | --- | --- | --- |
@@ -16,10 +20,10 @@ Open the update tab and choose an install policy and channel. The first schedule
 | `notify` | 检查并提示，用户安排安装。 Check and prompt. | 默认。只检查并记入 systemd 日志。 Default, check and log only. |
 | `fixed` | 关闭定时检查，仍可手动操作。 Manual only. | 安装时不启用定时器。 No automatic timer on initial installation. |
 
-- 客户端可取消检查或下载、跳过指定版本、延后 24 小时。「现在安装」会跳过等待期，仍须没有活动会话。保存新设置会清除跳过和延后。
+- 客户端可取消检查或下载、跳过指定版本、延后 24 小时。手动安装会跳过等待期，仍需结束活动会话并完成桌面中的编辑。保存新设置会清除跳过和延后。
 - 官方稳定通道使用 [GitHub 最新发行版](https://github.com/RulerCor/RCFRP/releases/latest)。预览通道在最近 30 个已发布条目中选择最高的语义化版本号，包含稳定版。切回稳定版时等待更新的版本，不会自动降级。
 - 组织镜像必须为无用户信息、查询参数和片段的 HTTPS 根目录。每个通道建立 `stable/` 或 `preview/`，放入原始的 `manifest.json`、`manifest.json.sig` 及所需平台的原名压缩包。完整同步并验证后再切换目录。官方二进制仅信任内置公钥。
-- Cancel a check or download, skip a version or defer an installation for 24 hours. Install now still requires no active sessions. Saving settings resets the skip and deferral.
+- Cancel a check or download, skip a version or defer an installation for 24 hours. Finish edits and wait for active sessions to end even when installing manually. Saving settings resets the skip and deferral.
 - Stable follows the latest GitHub release. Preview selects the highest semantic version in the most recent 30 published entries, including stable versions. Switching to stable never downgrades.
 - Supply an HTTPS mirror root without credentials, query or fragment. Publish an intact `manifest.json`, its `.sig` and the original platform archives under `stable/` or `preview/`. Switch directories only after verifying a complete mirror. Official binaries trust the embedded public key.
 
@@ -41,7 +45,7 @@ go run ./cmd/verify --mirror-from packages next/stable
 
 1. 工具会验证原始签名、五个文件的名称、大小和摘要，并校验所需程序可以解包。全部通过才生成目标目录。目录含两个清单文件、Windows 安装器和 ZIP、两个 Linux 包和源码包。不要把下载中的暂存目录对外发布。
 2. 在可信 HTTPS 站点发布 `next/stable/` 内的七个文件，例如 `https://updates.example.org/rcfrp/stable/manifest.json`。整批切换站点指向的目录，保留上个版本以便切回。不要修改清单内容或换行符。
-3. 客户端的「组织更新源」或中继的 `Source` 只填写 `https://updates.example.org/rcfrp`，选择稳定版。先在测试安装中点「检查更新」，确认版本和签名再扩大部署。此工具只生成稳定通道。
+3. 客户端的「组织镜像」或中继的 `Source` 只填写 `https://updates.example.org/rcfrp`，选择稳定版。先在测试安装中点「检查更新」，确认版本和签名再扩大部署。此工具只生成稳定通道。
 
 1. The tool checks the original signature, all five names, sizes and hashes and the expected executable entries. Only a complete set is published to the new directory. Keep temporary staging folders outside the web root.
 2. Serve the seven files under `next/stable/` on a trusted HTTPS site. Switch the whole directory together. Preserve the previous tree and the exact manifest bytes.
@@ -78,14 +82,14 @@ systemctl enable --now rcfrp-17443-update.timer
 For managed installations, use preconfigured SSH aliases with verified host keys and narrowly scoped noninteractive sudo. The script in the Linux package first checks the requested signed tag on every node and then applies it sequentially. A busy node, version mismatch or failure stops the rollout. Earlier successful nodes keep their versions.
 
 ```sh
-sh scripts/rollout.sh v0.3.1 17443 node-a node-b
+sh scripts/rollout.sh v0.4.0 17443 node-a node-b
 ```
 
 ## 校验与恢复 / Validation and recovery
 
 - 清单使用 Ed25519 签名。校验产品、平台、通道、版本、协议、存档格式、包长度与 SHA-256。Windows 使用便携包内的 `RCFRP.exe`，Linux 使用 `rcfrp` 或 `rcfrps`。签名覆盖清单，安装器通过清单中的散列核验。Windows 文件属性中的代码签名是另一种机制。
 - 客户端安装助手再次验签，检查程序身份、存档修订号和先前在线的监听。中继检查候选程序、配置、systemd 进程、客户端数与监听数。中继状态来自仅本机可读的 Unix 套接字。升级期间新连接可能短暂失败。
-- 启动检查失败时尝试恢复旧程序，失败版本会阻止自动重试。若手动恢复，先停程序，保留现场，将同目录的 `.previous` 备份还原到正确的程序名，Linux 中继恢复为 root 所有且权限 0755。需要时同时还原匹配的配置。检查面板和每个实际入口。
+- 启动检查失败时尝试恢复旧程序，失败版本会阻止自动重试。若手动恢复，先停程序，保留现场，将同目录的 `.previous` 备份还原到正确的程序名，Linux 中继恢复为 root 所有且权限 0755。需要时同时还原匹配的配置。请用匹配的旧版备份回退，含多人均衡的配置不能直接交给 0.3.x。启动后检查桌面窗口或 `rcfrp -ctl status`，逐个验证实际入口。
 - Ed25519 authenticates the manifest. The updater checks product, platform, channel, version, protocol, schema, archive length and SHA-256. It selects the exact program from the Windows ZIP or Linux tarball. The Setup digest is in the signed manifest. Windows Authenticode is a separate mechanism.
 - The agent helper repeats verification, then checks a fresh boot identifier, version, revision and restored listeners. Relays verify the candidate and config, then check systemd PID, version and client/listener counts over a local Unix socket. New connections may briefly fail during restart.
-- Failed startup checks trigger a rollback attempt and block automatic retries for that version. For manual recovery, stop the process, retain the failed state, restore the adjacent `.previous` executable with the original name and restore matching data as needed. On Linux restore root ownership and mode 0755 for the relay executable. Check the console and each real service after startup.
+- Failed startup checks trigger a rollback attempt and block automatic retries for that version. For manual recovery, stop the process, retain the failed state, restore the adjacent `.previous` executable with the original name and restore matching data as needed. On Linux restore root ownership and mode 0755 for the relay executable. Restore matching older data when downgrading. Coordinated profiles require 0.4.0 or later. Check the window or `rcfrp -ctl status` and each real service after startup.

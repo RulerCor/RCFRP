@@ -1,3 +1,21 @@
+# RCFRP v0.4.0
+
+## Windows 原生桌面与多人均衡
+
+- 原生 Windows x64 窗口支持搜索本机应用、一键启用、拖入文件、关闭到托盘、登录启动和查看入口会话分布。需 .NET Framework 4.8。本版移除网页面板。
+- 打开「本机服务」发布通用 TCP、UDP 或配置网站。敏感应用请先限制来源。新建快捷隧道默认允许所有来源。
+- 勾选「多人均衡 TCP」并生成访问文件。访客用 RCFRP 0.4.0 或更新版本打开，发布端根据会话和负载分配新连接。普通 TCP 和 UDP 仍能直接分享地址。请妥善备份发布端证书和私钥。
+- Linux 主机使用同一工作目录下的 `rcfrp -ctl`。从 0.3.x 升级可保留原配置。回退前保留当前数据，并恢复旧版本和对应备份。
+
+## Native Windows desktop and coordinated TCP
+
+- Find local applications, enable tunnels, drop files, manage startup and view per-relay sessions in the native Windows x64 client. Closing the window keeps the tray running. Requires .NET Framework 4.8. Web controls have been removed.
+- Publish TCP, UDP or web services. New quick-start profiles accept all sources. Choose source restrictions first for sensitive applications.
+- Enable coordinated TCP and share an access file. Visitors open it with RCFRP 0.4.0 or later. The publisher assigns new connections using live load and session counts. Direct TCP and UDP addresses remain available in their respective modes. Back up publisher certificates and keys.
+- On Linux, use `rcfrp -ctl` from the same workspace. Existing 0.3.x configurations carry forward. To downgrade, preserve the current data and restore the old release with its matching backup.
+
+[使用指南 / Quick start](https://github.com/RulerCor/RCFRP/blob/v0.4.0/docs/deployment.md) · [软件更新 / Updates](https://github.com/RulerCor/RCFRP/blob/v0.4.0/docs/updates.md)
+
 # RCFRP v0.3.1
 
 ## 更快启用与可靠更新

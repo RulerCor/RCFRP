@@ -79,9 +79,21 @@ func validate(items []profile) error {
 		}
 		ids[p.ID] = true
 		switch p.Mode {
-		case "tcp", "udp", "http", "https", "auto", "direct", "access-tcp", "access-udp":
+		case "tcp", "udp", "http", "https", "auto", "direct", "access-tcp", "access-udp", "balanced", "access-balanced":
 		default:
 			return errors.New("不支持的协议")
+		}
+		if p.Mode == "balanced" || p.Mode == "access-balanced" {
+			if len(p.Edges) < 2 || len(p.Edges) > 64 {
+				return errors.New("多人均衡需要 2 至 64 个入口")
+			}
+		}
+		if p.Mode == "access-balanced" {
+			if _, e := routeLeaf(p.Certificate); e != nil {
+				return e
+			}
+		} else if p.Certificate != "" {
+			return errors.New("此隧道类型不支持访问证书")
 		}
 		if p.Host != "" {
 			addr, err := netip.ParseAddr(p.Host)
@@ -90,7 +102,7 @@ func validate(items []profile) error {
 			}
 		}
 		if p.Port < 1 || p.Port > 65535 || p.Port == 17890 {
-			return errors.New("端口须在 1 至 65535，不能转发管理面板")
+			return errors.New("端口须在 1 至 65535，不能转发客户端的管理端口")
 		}
 		if p.web() && !validDomain(p.Domain) || !p.web() && p.Domain != "" {
 			return errors.New("网站请填写完整域名，不含协议、通配符、路径或端口")
@@ -99,7 +111,7 @@ func validate(items []profile) error {
 			return errors.New("自动证书只适用于 HTTPS 入口")
 		}
 		if p.Proxy != "" {
-			if p.Mode != "tcp" && p.Mode != "udp" && p.Mode != "https" || p.AutoTLS || p.Proxy != "v1" && p.Proxy != "v2" || p.Mode == "udp" && p.Proxy != "v2" {
+			if p.Mode != "tcp" && p.Mode != "balanced" && p.Mode != "udp" && p.Mode != "https" || p.AutoTLS || p.Proxy != "v1" && p.Proxy != "v2" || p.Mode == "udp" && p.Proxy != "v2" {
 				return errors.New("当前模式不支持所选 PROXY 协议")
 			}
 		}
@@ -192,6 +204,9 @@ func (r *router) lookup(n *edge, datagram bool) (profile, bool) {
 	key := n.key()
 	for _, p := range r.book.Current.Items {
 		if !p.visitor() && p.Enabled && (p.Mode == "udp") == datagram && slices.Contains(p.Edges, key) {
+			if p.Mode == "balanced" && r.routeKeys[p.ID] == nil {
+				return profile{}, false
+			}
 			return p, true
 		}
 	}

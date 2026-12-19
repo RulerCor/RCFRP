@@ -3,7 +3,6 @@ package main
 
 import (
 	"context"
-	"embed"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -45,15 +44,21 @@ type edge struct {
 	pending   []time.Time
 }
 type router struct {
-	events   []activityEvent
-	archives []archivedNetwork
-	access   map[string]*access
-	certs    certificateStore
-	updates  *updater
-	boot     string
-	ctx      context.Context
-	draining bool
-	lastBusy time.Time
+	started           time.Time
+	uiVisible, uiBusy atomic.Bool
+	shell             nativeShell
+	stop              context.CancelFunc
+	events            []activityEvent
+	routeKeys         map[string]*routeIdentity
+	reservations      map[routeTicket]routeReservation
+	archives          []archivedNetwork
+	access            map[string]*access
+	certs             certificateStore
+	updates           *updater
+	boot              string
+	ctx               context.Context
+	draining          bool
+	lastBusy          time.Time
 
 	generating  atomic.Bool
 	book        *library
@@ -112,9 +117,6 @@ func (r *router) sample(elapsed float64) {
 	}
 }
 
-//go:embed panel
-var dashboard embed.FS
-
 func (r *router) status(w http.ResponseWriter, q *http.Request) {
 	if q.Host != "127.0.0.1:17890" && q.Host != "localhost:17890" {
 		http.Error(w, "local only", http.StatusForbidden)
@@ -136,6 +138,10 @@ func (r *router) status(w http.ResponseWriter, q *http.Request) {
 		r.updateAPI(w, q)
 		return
 	}
+	if q.Method == "POST" && q.URL.Path == "/share" {
+		r.shareAPI(w, q)
+		return
+	}
 	if q.Method == "POST" && q.URL.Path == "/services" {
 		r.services(w, q)
 		return
@@ -149,27 +155,6 @@ func (r *router) status(w http.ResponseWriter, q *http.Request) {
 		return
 	}
 	if q.URL.Path != "/status" {
-		path := q.URL.Path
-		if path == "/" {
-			path = "/index.html"
-		}
-		if raw, e := dashboard.ReadFile("panel" + path); e == nil {
-			switch filepath.Ext(path) {
-			case ".ico":
-				w.Header().Set("Content-Type", "image/x-icon")
-			case ".html":
-				w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			case ".css":
-				w.Header().Set("Content-Type", "text/css; charset=utf-8")
-			case ".js":
-				w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-			default:
-				http.NotFound(w, q)
-				return
-			}
-			w.Write(raw)
-			return
-		}
 		http.NotFound(w, q)
 		return
 	}
@@ -187,11 +172,17 @@ func (r *router) status(w http.ResponseWriter, q *http.Request) {
 	for id, a := range r.access {
 		visits[id] = a.status()
 	}
+	identities := map[string]string{}
+	for id, key := range r.routeKeys {
+		identities[id] = key.public
+	}
 	r.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
 	result := map[string]any{"product": "RCFRP", "version": rcfrp.Version, "nodes": data, "transfer": r.transfer, "target": r.target}
 	if b != nil {
 		result["nonce"] = r.nonce
+		result["desktop"] = map[string]bool{"visible": r.uiVisible.Load(), "editing": r.uiBusy.Load()}
+		result["routeCertificates"] = identities
 		result["events"] = events
 		result["archives"] = archives
 		result["access"] = visits
@@ -269,6 +260,7 @@ func (r *router) stream(n *edge, c net.Conn, peer string, port int) {
 	r.mu.Lock()
 	p, allowed := r.route(n)
 	snapshot := r.book
+	identity := r.routeKeys[p.ID]
 	target, auto := r.target, r.transfer
 	if r.book != nil {
 		target = p.target()
@@ -290,6 +282,10 @@ func (r *router) stream(n *edge, c net.Conn, peer string, port int) {
 	}
 	if !p.permits(peer) {
 		n.info.rejected.Add(1)
+		return
+	}
+	if p.Mode == "balanced" {
+		r.serveBalanced(n, c, p, snapshot, identity, peer, port)
 		return
 	}
 	if p.Mode == "tcp" {
@@ -360,10 +356,12 @@ func (c idleReader) Read(p []byte) (int, error) {
 	return c.Conn.Read(p)
 }
 func main() {
+	ctl := flag.String("ctl", "", "local command (status, history, services, change, join, network, share, generate, update)")
+	quit := flag.Bool("quit", false, "request a graceful exit in this workspace")
 	helper := flag.Bool("apply-update", false, "internal upgrade helper")
 	openFile := flag.String("open-file", "", "open an RCFRP connection or access file for review")
-	background := flag.Bool("background", false, "start without opening the console")
-	open := flag.Bool("open", false, "open the management console on Windows")
+	background := flag.Bool("background", false, "start in the notification area")
+	open := flag.Bool("open", false, "open the native desktop window on Windows")
 	inspect := flag.String("validate-network", "", "validate a private network file offline")
 	initHosts := flag.String("init", "", "create private configs for comma-separated IPv4 addresses")
 	version := flag.Bool("version", false, "version")
@@ -372,6 +370,18 @@ func main() {
 	public := flag.Int("public", 20000, "first public relay port")
 	more := flag.String("ports", "", "additional comma-separated public ports")
 	flag.Parse()
+	if *quit {
+		if _, e := localCommand("quit", []byte("{}")); e != nil {
+			log.Print(e)
+		}
+		return
+	}
+	if *ctl != "" {
+		if e := runCommand(*ctl); e != nil {
+			log.Fatal(e)
+		}
+		return
+	}
 	if *helper {
 		if err := applyUpdate(); err != nil {
 			log.Fatal(err)
@@ -436,9 +446,8 @@ func main() {
 	ln, err := net.Listen("tcp", "127.0.0.1:17890")
 	if err != nil {
 		if *open {
-			if existingConsole() {
-				openRequest(ticket)
-			} else {
+			body, _ := json.Marshal(map[string]string{"Ticket": ticket})
+			if _, e := localCommand("activate", body); e != nil {
 				if ticket != "" {
 					os.Remove(filepath.Join(inbox, ticket))
 				}
@@ -453,10 +462,11 @@ func main() {
 	files, _ := filepath.Glob("edge-*.toml")
 	paired, _ := filepath.Glob("networks/org-*/edge-*.toml")
 	files = append(files, paired...)
-	r := router{slots: make(chan struct{}, 256)}
+	r := router{started: time.Now(), slots: make(chan struct{}, 256)}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()
 	r.ctx = ctx
+	r.stop = cancel
 	r.boot = os.Getenv("RCFRP_BOOT")
 	os.Unsetenv("RCFRP_BOOT")
 	if err := r.openLibrary("rcfrp-library.json", nil); err != nil {
@@ -486,12 +496,20 @@ func main() {
 		return r.handover(cancel, rel, b, channel, immediate)
 	})
 	r.updates.quiet = r.quiet
-	srv := &http.Server{Handler: http.HandlerFunc(r.status), ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 8 * time.Second, WriteTimeout: 15 * time.Second, MaxHeaderBytes: 16384}
+	if e := r.beginSession(); e != nil {
+		if *open {
+			showError("无法连接本机工作区，请检查目录写入权限")
+			return
+		}
+		log.Fatal(e)
+	}
+	defer r.endSession()
+	srv := &http.Server{Handler: http.HandlerFunc(r.localServer), ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 8 * time.Second, WriteTimeout: 15 * time.Second, MaxHeaderBytes: 16384}
 	go srv.Serve(ln)
 	stopDesktop := r.desktop(cancel)
 	defer stopDesktop()
 	if *open {
-		go openRequest(ticket)
+		go r.present(ticket)
 	}
 	defer srv.Close()
 	for _, s := range services {
@@ -501,7 +519,7 @@ func main() {
 			}
 		}()
 	}
-	log.Print("Live status http://127.0.0.1:17890/")
+	log.Print("RCFRP started. Use -ctl status in the same workspace.")
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
 	last := time.Now()

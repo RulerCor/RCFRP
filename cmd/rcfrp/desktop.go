@@ -41,7 +41,7 @@ func (r *router) shortcuts() (int, []shortcut) {
 			if a := r.access[p.ID]; p.Enabled && a != nil && a.status().Bound {
 				row.Address = p.target()
 			}
-		} else if p.Enabled {
+		} else if p.Enabled && p.Mode != "balanced" {
 			for _, n := range r.nodes {
 				if !slices.Contains(p.Edges, n.key()) {
 					continue

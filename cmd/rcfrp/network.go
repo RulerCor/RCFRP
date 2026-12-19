@@ -61,7 +61,9 @@ func validPorts(control, public int, extra []int) bool {
 	return true
 }
 
-func validName(s string) bool { return strings.TrimSpace(s) != "" && utf8.RuneCountInString(s) <= 48 }
+func validName(s string) bool {
+	return strings.TrimSpace(s) != "" && utf8.RuneCountInString(s) <= 48 && !strings.ContainsAny(s, "\x00\r\n")
+}
 func portsOK(a, b int) bool {
 	return a >= 1024 && a <= 65535 && (b == 80 || b == 443 || b >= 1024 && b <= 65535) && a != b
 }
@@ -218,7 +220,7 @@ func (r *router) join(b network) error {
 }
 func (r *router) networkAPI(w http.ResponseWriter, q *http.Request) {
 	if !r.authorized(q) {
-		http.Error(w, "仅允许从本机面板操作", 403)
+		http.Error(w, "仅允许从本机客户端操作", 403)
 		return
 	}
 	r.mu.Lock()

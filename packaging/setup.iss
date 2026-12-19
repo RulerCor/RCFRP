@@ -16,7 +16,7 @@ DisableWelcomePage=yes
 DisableReadyPage=yes
 WizardStyle=modern
 ChangesAssociations=yes
-SetupIconFile=..\cmd\rcfrp\panel\icon.ico
+SetupIconFile=..\cmd\rcfrp\icon.ico
 ArchitecturesAllowed=x64compatible
 OutputDir=..\dist\release
 OutputBaseFilename=RCFRP-v{#ReleaseVersion}-Windows-x64-Setup
@@ -41,7 +41,7 @@ ButtonFinish=完成
 WizardInstalling=正在安装
 InstallingLabel=正在安装 [name]，请稍候。
 FinishedHeadingLabel=RCFRP 已安装
-FinishedLabel=左键单击托盘图标打开面板，右键可以快速管理隧道。%n%n首次使用时，可以直接双击组织发来的接入文件。
+FinishedLabel=左键单击托盘图标打开桌面窗口，右键可以快速管理隧道。%n%n首次使用时，可以直接双击组织发来的接入文件。
 FinishedLabelNoIcons=RCFRP 已安装。请在安装目录中打开 RCFRP.exe。
 ClickFinish=点击「完成」启动客户端。
 [Tasks]
@@ -72,6 +72,8 @@ Name: "{userstartup}\RCFRP"; Filename: "{app}\RCFRP.exe"; WorkingDir: "{app}"; P
 Filename: "{app}\RCFRP.exe"; WorkingDir: "{app}"; Parameters: "-open-file ""{src}\client.rcfrp"""; Check: ReviewNetwork; Flags: nowait skipifsilent
 Filename: "{app}\RCFRP.exe"; WorkingDir: "{app}"; Parameters: "-open"; Check: not ReviewNetwork; Flags: nowait skipifsilent
 [UninstallDelete]
+Type: files; Name: "{app}\.rcfrp-desktop\RCFRP.Desktop-*.exe"
+Type: dirifempty; Name: "{app}\.rcfrp-desktop"
 Type: files; Name: "{app}\RCFRP.exe.previous"
 Type: files; Name: "{app}\.rcfrp-update\RCFRP.exe"
 Type: dirifempty; Name: "{app}\.rcfrp-update"

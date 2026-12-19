@@ -1,0 +1,394 @@
+// SPDX-License-Identifier: Apache-2.0
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Shapes;
+using System.Windows.Threading;
+using Map = System.Collections.Generic.Dictionary<string,object>;
+
+namespace RCFRP
+{
+    internal partial class Shell
+    {
+        static readonly string[] Modes={"tcp","balanced","udp","http","https","webtls","auto","direct"};
+        static readonly string[] ModeNames={"通用 TCP","多人均衡 TCP","通用 UDP","HTTP 网站","HTTPS 透传","自动 HTTPS","Minecraft Java 自动分流","Minecraft Java 直通"};
+        static string Endpoint(Map n){return n.S("edge")+":"+n.S("port");}
+        static bool Visitor(Map p){return p.S("Mode").StartsWith("access-",StringComparison.Ordinal);}
+        static bool Web(Map p){return p.S("Mode")=="http"||p.S("Mode")=="https";}
+        static bool UDP(Map p){return p.S("Mode").EndsWith("udp",StringComparison.Ordinal);}
+        static string Protocol(Map p){return UDP(p)?"UDP":"TCP";}
+        static string Mode(Map p)
+        {
+            if(Visitor(p))return p.S("Mode")=="access-balanced"?"多人均衡访问":"访问 "+Protocol(p);
+            int i=Array.IndexOf(Modes,p.B("AutoTLS")?"webtls":p.S("Mode"));
+            return i<0?"未知协议":ModeNames[i];
+        }
+        static string Target(Map p)
+        {
+            string host=p.S("Host");
+            return (host=="::1"?"[::1]":host==""?"127.0.0.1":host)+":"+p.S("Port");
+        }
+        static string Public(Map n,Map p)
+        {
+            if(Web(p))
+            {
+                bool standard=n.N("port")==(p.S("Mode")=="https"?443:80);
+                return p.S("Mode")+"://"+p.S("Domain")+(standard?"":":"+n.S("port"));
+            }
+            if((p.S("Mode")=="auto"||p.S("Mode")=="direct")&&n.N("port")==25565)return n.S("edge");
+            return Endpoint(n);
+        }
+        static bool Ready(Map n,Map p){return n.B(UDP(p)?"udpReady":"ready");}
+        Map Node(string key){return Nodes.FirstOrDefault(n=>Endpoint(n)==key);}
+        bool? Local(Map p)
+        {
+            string host=p.S("Host");
+            if(Visitor(p)||host!=""&&host!="::1"&&host!="127.0.0.1")return null;
+            var ports=data.Obj((UDP(p)?"udpPorts":"ports")+(host=="::1"?"6":""));
+            if(ports==null||ports.Value(p.S("Port"))==null)return null;
+            return ports.B(p.S("Port"));
+        }
+        Map Access(Map p){return data.Obj("access").Obj(p.S("ID"));}
+        bool Bound(Map p){return Access(p).B("Bound");}
+        bool HasIdentity(Map p){return p.S("Mode")!="balanced"||data.Obj("routeCertificates").S(p.S("ID"))!="";}
+        static string Allow(Map p)
+        {
+            var rules=p.Values("Allow");
+            return rules.Length==0?"所有来源":String.Join("、",rules);
+        }
+        List<Map> Active(Map p)
+        {
+            return p.B("Enabled")?p.Values("Edges").Select(Node).Where(n=>Ready(n,p)).ToList():new List<Map>();
+        }
+        double Throughput(){return Nodes.Sum(n=>n.D("Mbps")+n.D("udpMbps"));}
+        int Sessions()
+        {
+            return Nodes.Count!=0?Nodes.Sum(n=>n.N("sessions")+n.N("udpSessions")):
+                Profiles.Where(Visitor).Sum(p=>Access(p).Rows("Paths").Sum(n=>n.N("Sessions")));
+        }
+        static string Rate(double speed)
+        {
+            if(speed>0&&speed<.01)return "<0.01";
+            return speed.ToString(speed>0&&speed<1?"0.00":"0.#");
+        }
+        string StateText(Map p,out Brush tone)
+        {
+            tone=Text;
+            if(!p.B("Enabled"))return "已暂停";
+            if(Visitor(p))
+            {
+                if(!Bound(p)){tone=Red;return "端口占用";}
+                if(Access(p).Rows("Paths").Any(n=>n.N("Sessions")>0)){tone=Green;return "访问中";}
+                tone=Green;return "本机就绪";
+            }
+            if(!HasIdentity(p)){tone=Red;return "证书异常";}
+            var count=Active(p).Count;
+            int total=p.Values("Edges").Length;
+            if(count==0)
+            {
+                if(p.Values("Edges").Any(k=>Node(k)==null)){tone=Red;return "缺少入口";}
+                if(p.Values("Edges").Any(k=>Node(k).S(UDP(p)?"udpPhase":"phase")=="error")){tone=Red;return "注册失败";}
+                tone=Orange;return "注册中";
+            }
+            if(Local(p)==false){tone=Orange;return "等本机启动";}
+            tone=count<total?Orange:Green;
+            return count<total?count+" / "+total+" 已注册":"已注册";
+        }
+        static bool Contains(string value,string search)
+        {
+            return (value??"").IndexOf(search??"",StringComparison.OrdinalIgnoreCase)>=0;
+        }
+        static bool Matches(Map p,string term)
+        {
+            return Contains(p.S("Name")+" "+Mode(p)+" "+Target(p)+" "+p.S("Domain")+" "+String.Join(" ",p.Values("Edges")),term);
+        }
+
+        TextBox Search(string hint,string value,Action<string> changed)
+        {
+            var input=Input(value,"search",96);
+            input.ToolTip=hint+"    Ctrl + F";
+            input.Padding=new Thickness(36,5,12,5);
+            AutomationProperties.SetName(input,hint);
+            input.TextChanged+=delegate {changed(input.Text.Trim());};
+            search=input;
+            return input;
+        }
+        static FrameworkElement WithHint(TextBox box,string hint)
+        {
+            var grid=new Grid();
+            grid.Children.Add(box);
+            var glass=Gap(Glyph("search",Text,18),11);
+            glass.HorizontalAlignment=HorizontalAlignment.Left;
+            glass.IsHitTestVisible=false;
+            grid.Children.Add(glass);
+            var ghost=Gap(T(hint,15,Text),37,0,8,0);
+            ghost.IsHitTestVisible=false;
+            ghost.Visibility=box.Text==""?Visibility.Visible:Visibility.Collapsed;
+            box.TextChanged+=delegate{ghost.Visibility=box.Text==""?Visibility.Visible:Visibility.Collapsed;};
+            grid.Children.Add(ghost);
+            return grid;
+        }
+
+        FrameworkElement Empty(string title,string message,FrameworkElement choices)
+        {
+            var body=V(T(title,compact?23:27,Ink,true,true),Below(Help(message),13),Below(choices,24));
+            body.VerticalAlignment=VerticalAlignment.Center;
+            var art=new RelayArt(compact?129:narrow?157:193);
+            var box=Card(Columns("* a",Right(body,15),art),compact?20:33);
+            box.MinHeight=compact?248:300;
+            return box;
+        }
+        FrameworkElement Tunnels(StackPanel buttons)
+        {
+            var saved=Profiles.Where(p=>!p.B("Archived")).ToList();
+            if(Nodes.Count!=0)
+            {
+                buttons.Children.Add(Right(Btn("新建隧道",NewProfile,"Button","add","new")));
+                buttons.Children.Add(Btn("一键启用",()=>Navigate("apps"),"Accent","bolt","start"));
+            }
+            else if(saved.Count>0)buttons.Children.Add(Btn("导入文件",Browse,"Accent","import","start"));
+            if(saved.Count==0)
+            {
+                if(Nodes.Count==0)
+                {
+                    bool archived=Profiles.Any(p=>p.B("Archived"))||data.Rows("archives").Count>0;
+                    var start=Empty(archived?"取回网络或导入新文件":"接入你的第一个网络",
+                        "拖入组织发来的 .rcfrp 文件，确认接入后，选择要开放的本机服务。",
+                        Flow(Btn("选择接入文件",Browse,"Accent","import","welcome.join"),
+                        archived?Btn("前往存档",()=>Navigate("archive")):Btn("自建网络",GenerateDialog,"Button",null,"welcome.create")));
+                    var visit=Card(Columns("* a",Right(V(T("访问他人的服务",18,Ink,true),
+                        Below(Help("双击 .rcroute 访问文件，在本机打开分配的地址，无需加入组织。"),7)),13),
+                        Btn("导入访问文件",Browse,"Button","folder","welcome.visit")),22);
+                    return V(start,Below(visit,16));
+                }
+                return Empty("选择要开放的本机服务","已接入 "+Nodes.Count+" 个入口。点击一键启用，直接选取正在监听的应用。服务还没开时，可以提前保存一条暂停的隧道。",
+                    Flow(Btn("选择本机服务",()=>Navigate("apps"),"Accent","bolt","empty.apps"),Btn("手动填写",NewProfile)));
+            }
+            var list=new StackPanel();
+            var detail=new Border();
+            var metrics=Metrics();
+            int fixedBindings=live.Count;
+            Action fill=null;
+            fill=delegate
+            {
+                list.Children.Clear();
+                if(live.Count>fixedBindings)live.RemoveRange(fixedBindings,live.Count-fixedBindings);
+                var shown=saved.Where(p=>Matches(p,filter)).ToList();
+                if(!shown.Any(p=>p.S("ID")==selected))selected=shown.FirstOrDefault().S("ID");
+                foreach(var row in shown)
+                {
+                    var entry=row;
+                    list.Children.Add(Gap(TunnelRow(entry,delegate{
+                        selected=entry.S("ID");fill();
+                        var again=Find<Button>(list,"select."+selected);
+                        if(again!=null)again.Focus();
+                        if(narrow)detail.BringIntoView();
+                    }),0,0,0,9));
+                }
+                if(shown.Count==0)list.Children.Add(Card(Help("没有找到匹配的隧道。可以搜索名称、协议、地址或端口。")));
+                bool multi=shown.Count>0&&Selected.B("Enabled")&&Selected.Values("Edges").Length>1;
+                bool chartInDetails=multi&&(narrow||shown.Count>3);
+                if(multi&&!chartInDetails)list.Children.Add(Distribution(Selected));
+                detail.Child=shown.Count==0?null:chartInDetails?V(Details(Selected),Distribution(Selected)):Details(Selected);
+            };
+            var finder=WithHint(Search("搜索名称、地址或端口",filter,term=>{filter=term;fill();}),"搜索名称、地址或端口");
+            fill();
+            var left=V(finder,Below(list,12));
+            var layout=narrow?(FrameworkElement)V(left,Below(detail,6)):Columns("11* 10*",Right(left,16),detail);
+            return V(metrics,Below(layout,18));
+        }
+
+        FrameworkElement Metrics()
+        {
+            var active=Profiles.Where(p=>!p.B("Archived")).ToList();
+            var count=Tech(active.Count(p=>p.B("Enabled")).ToString(),29,White);
+            var total=Tech("/ "+active.Count,17,White,false);
+            var up=Tech(Nodes.Count(n=>n.B("ready")||n.B("udpReady")).ToString(),29,White);
+            var sites=Tech("/ "+Nodes.Count,17,White,false);
+            var sessions=Tech("",29,White);
+            var speed=Tech("",29,White);
+            var line=new Polyline{Stroke=Yellow,StrokeThickness=2.5,StrokeLineJoin=PenLineJoin.Round};
+            var chart=new Canvas{Width=128,Height=44,VerticalAlignment=VerticalAlignment.Center};
+            for(int i=0;i<=2;i++)
+                chart.Children.Add(new Line{X1=0,X2=128,Y1=i*20+2,Y2=i*20+2,Stroke=DarkLine,StrokeThickness=1});
+            chart.Children.Add(line);
+            live.Add(delegate{
+                sessions.Text=Sessions().ToString();
+                speed.Text=Rate(Throughput());
+                var pts=new PointCollection();
+                double peak=Math.Max(.01,samples.DefaultIfEmpty(0).Max());
+                int j=0;
+                foreach(double rate in samples)pts.Add(new Point(128.0*(48-samples.Count+j++)/47,42-39*rate/peak));
+                line.Points=pts;
+            });
+            var stats=Columns("10* 10* 9* 12* a",V(T("已启用",15,White),Below(H(count,Gap(total,7,6)),4)),
+                V(T("已注册入口",15,White),Below(H(up,Gap(sites,7,6)),4)),
+                V(T(Nodes.Count>0?"发布会话":"访问会话",15,White),Below(sessions,4)),
+                V(T("发布下行",15,White),Below(H(speed,Gap(Tech("Mbps",15,White,false),6,6)),4)),
+                narrow?null:chart);
+            var panel=Box(stats,Coal,0,null,4);
+            panel.Padding=new Thickness(compact?16:24,15,compact?16:24,14);
+            return panel;
+        }
+        FrameworkElement TunnelRow(Map p,Action pick)
+        {
+            bool selectedNow=p.S("ID")==selected, on=p.B("Enabled");
+            Brush color;
+            string state=StateText(p,out color);
+            var name=T(p.S("Name"),17,Ink,true);
+            name.ToolTip=p.S("Name");
+            var mode=T(Mode(p),14,Text,true);
+            var select=Btn(p.S("Name"),pick,"Quiet",null,"select."+p.S("ID"));
+            select.Padding=new Thickness(12,10,6,10);
+            select.HorizontalContentAlignment=HorizontalAlignment.Stretch;
+            var dest=Mono(Target(p),15,Text);
+            select.Content=V(Columns("* a",Right(name,5),Flag(state,color)),
+                Below(Columns("a *",Right(mode,11),dest),7));
+            var toggle=RunBtn(on?"暂停":"启用",async ()=>{await SaveChange(on?"stop":"start",new Map{{"ID",p.S("ID")}});},
+                "Quiet",null,"toggle."+p.S("ID"));
+            toggle.ToolTip=(on?"暂停":"启用")+"「"+p.S("Name")+"」";
+            AutomationProperties.SetName(toggle,toggle.ToolTip.ToString());
+            var dot=Dot(on?Coal:White,18);
+            dot.HorizontalAlignment=on?HorizontalAlignment.Right:HorizontalAlignment.Left;
+            var track=Box(dot,on?Yellow:ColorOf("#586569"),3,null,15);
+            track.Width=46;track.Height=24;
+            toggle.Content=track;
+            toggle.Padding=new Thickness(6,10,6,10);
+            var indicator=new Border{Width=5,Background=selectedNow?Yellow:Brushes.Transparent};
+            var row=Box(Columns("a * a",indicator,select,Right(toggle,7)),selectedNow?ColorOf("#FFFDF3"):White,
+                0,selectedNow?Coal:Line,4);
+            row.ToolTip=selectedNow?null:"选择以查看入口、访问地址和更多操作";
+            return row;
+        }
+
+        void CopyText(string value,Button button)
+        {
+            try
+            {
+#if DESKTOP_TESTS
+                Copied=value;
+#else
+                Clipboard.SetDataObject(value,true);
+#endif
+                Notify("已复制  "+value);
+                string original=button.Content as string;
+                if(original!=null)
+                {
+                    button.Content="已复制";
+                    var reset=new DispatcherTimer {Interval=TimeSpan.FromMilliseconds(1600)};
+                    reset.Tick+=delegate{button.Content=original;reset.Stop();};
+                    reset.Start();
+                }
+            }
+            catch(Exception){throw new Notice("剪贴板暂不可用，请稍后重试。");}
+        }
+        Button CopyButton(string value,string label="复制")
+        {
+            Button b=null;
+            b=Btn(label,()=>CopyText(value,b),"Button",null,"copy."+value);
+            b.Padding=new Thickness(10,4,10,4);
+            b.MinHeight=32;
+            b.ToolTip="复制  "+value;
+            return b;
+        }
+        FrameworkElement Details(Map p)
+        {
+            var detail=new StackPanel();
+            bool enabled=p.B("Enabled"),visitor=Visitor(p),shared=p.S("Mode")=="balanced";
+            var header=T(p.S("Name"),20,Ink,true,true);
+            detail.Children.Add(Columns("* a",Right(header,6),Btn("编辑",()=>Edit(p),"Button",null,"edit")));
+            detail.Children.Add(Below(Help(Mode(p)+"   /   "+(visitor?"本机访问":"转发到")+" "+Target(p)),9));
+            if(!visitor)
+            {
+                var local=Local(p);
+                detail.Children.Add(Below(Flag(local==true?"本机端口正在监听":local==false?"本机服务尚未启动":"目标需自行确认",
+                    local==true?Green:local==false?Orange:Text),9));
+                detail.Children.Add(Below(Help("允许来源   "+Allow(p)),7));
+                if(p.S("Proxy")!="")detail.Children.Add(Below(Help("PROXY protocol "+p.S("Proxy")),6));
+            }
+            detail.Children.Add(Gap(Rule(),0,16,0,15));
+            var entries=p.Values("Edges");
+            if(visitor)
+            {
+                if(enabled&&Bound(p))
+                    detail.Children.Add(Columns("* a",Mono(Target(p),18),CopyButton(Target(p),"复制地址")));
+                else detail.Children.Add(Note(enabled?"端口被占用或无法监听。请编辑本机端口。":"启用后，可在本机访问这个地址。",enabled));
+                detail.Children.Add(Below(Help(p.S("Mode")=="access-balanced"?"发布端协调新连接。访问文件固定了发布端证书，应用登录依然需要。":
+                    UDP(p)?"相同来源的 UDP 数据使用同一入口，空闲后重新选路。":"按会话数、速率和连接耗时选路，已有连接保留原线路。"),10));
+            }
+            else
+            {
+                bool available=Active(p).Count>0;
+                detail.Children.Add(T(shared?"多人均衡入口":"访问地址",16,Ink,true));
+                if(!enabled)detail.Children.Add(Below(Help("隧道已暂停，打开右侧开关即可启用。"),8));
+                else if(!HasIdentity(p))detail.Children.Add(Below(Note("本机发布证书不可用，请从备份恢复证书目录。",true)));
+                else if(!available)detail.Children.Add(Below(Note("正在申请入口。若持续失败，请检查中继是否启动、端口授权或其他客户端占用。",true)));
+                if(shared)detail.Children.Add(Below(Help("请把访问文件发给使用者。对方用 RCFRP 打开，再把应用连到本机地址。"),9));
+                else if(Web(p))detail.Children.Add(Below(Help("域名需解析到对应的中继地址。"),8));
+                if(p.B("AutoTLS"))detail.Children.Add(Below(Help(data.Obj("certificates").S(p.S("Domain"),"等待首次 HTTPS 访问以申请证书。")),6));
+                if(enabled&&Web(p)&&available)
+                {
+                    foreach(string url in Active(p).Select(n=>Public(n,p)).Distinct())
+                        detail.Children.Add(Below(Columns("* a",Right(Mono(url),7),CopyButton(url)),9));
+                }
+            }
+            if(!visitor&&enabled&&HasIdentity(p)&&entries.Length<=64&&(shared||p.S("Mode")=="tcp"||UDP(p)))
+                detail.Children.Add(Below(RunBtn("生成访问文件",()=>Share(p),shared?"Accent":"Button","import","share"),14));
+            foreach(string k in entries)
+            {
+                string key=k;
+                Map n=Node(key);
+                bool ready=enabled&&Ready(n,p);
+                var stats=T("",14,Text);
+                Action draw=delegate
+                {
+                    if(visitor)
+                    {
+                        var path=Access(p).Rows("Paths").FirstOrDefault(s=>s.S("Address")==key);
+                        var error=path.S("Phase")=="error";
+                        stats.Foreground=error?Red:Text;
+                        stats.Text=!enabled?"暂停":error?"连接失败，稍后重试":path.S("Phase")!="ready"?"等待首次访问":
+                          path.N("Sessions")+" 会话   "+Rate(path.D("Mbps"))+" Mbps"+(path.N("RTT")>0?"   "+path.N("RTT")+" ms":"");
+                    }
+                    else
+                    {
+                        var now=Node(key);
+                        string title=now.S("org");
+                        stats.Foreground=ready?Green:n==null?Red:Text;
+                        stats.Text=(ready?"已注册   "+now.N(UDP(p)?"udpSessions":"sessions")+" 会话   "+Rate(now.D(UDP(p)?"udpMbps":"Mbps"))+" Mbps":
+                            !enabled?"暂停":n==null?"入口不可用":now.S(UDP(p)?"udpPhase":"phase")=="error"?"注册失败":"注册中")+
+                            (title==""?"":"   ·   "+title);
+                    }
+                    stats.ToolTip=stats.Text;
+                };
+                draw();
+                live.Add(draw);
+                string label=visitor||Web(p)||shared||n==null?key:Public(n,p);
+                var copy=ready&&!shared&&!visitor&&!Web(p)?CopyButton(label,"复制地址"):null;
+                FrameworkElement buttons=copy;
+                if(copy!=null)
+                {
+                    string free="rcfrp."+n.S("edge").Replace('.','-')+".sslip.io"+(label==n.S("edge")?"":":"+n.S("port"));
+                    var dns=CopyButton(free,"复制域名");
+                    dns.ToolTip=free+"  ·  sslip.io 临时解析，依赖第三方 DNS。";
+                    buttons=H(Right(dns,6),copy);
+                }
+                detail.Children.Add(Below(Columns("* a",Right(Mono(label),5),buttons),14));
+                detail.Children.Add(Below(stats,5));
+            }
+            detail.Children.Add(Gap(Rule(),0,17,0,10));
+            detail.Children.Add(Flow(visitor?null:Btn("导出配置",()=>Export(p),"Quiet",null,"export"),
+                Btn("归档",()=>Confirm("归档隧道","「"+p.S("Name")+"」将暂停接受新连接。配置移入存档，可随时取回。","归档",
+                    async ()=>{await SaveChange("archive",new Map{{"ID",p.S("ID")}});}),"Quiet","archive","archive")));
+            var frame=Card(detail,narrow?18:20);
+            frame.VerticalAlignment=VerticalAlignment.Top;
+            return frame;
+        }
+    }
+}

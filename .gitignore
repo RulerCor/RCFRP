@@ -1,4 +1,6 @@
 /dist/
+/output/pdf/
+/tmp/pdfs/
 /archives/
 /.local/
 /networks/
@@ -22,6 +24,7 @@ rcfrp-update*.json
 .rcfrp-update*/
 .rcfrp-certificates/
 .rcfrp-inbox/
+.rcfrp-desktop/
 *.rcroute
 *.syso
 *.tar.gz

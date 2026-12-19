@@ -3,7 +3,16 @@
 
 package main
 
-import "log"
+import (
+	"log"
+	"time"
+)
 
-func openRequest(ticket string) { log.Print("http://127.0.0.1:17890/#open=" + ticket) }
-func showError(message string)  { log.Fatal(message) }
+type nativeShell struct{}
+
+func (r *router) confirmExit(_ uintptr) bool { return r.quiet(time.Now(), true) }
+
+func (r *router) present(ticket string) {
+	log.Print("Run rcfrp -ctl status in this workspace. For a desktop window, use the Windows client.")
+}
+func showError(message string) { log.Fatal(message) }

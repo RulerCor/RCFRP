@@ -164,11 +164,17 @@ func init(){
 		Update         updateStatus
 	}
 	poll := func() bool {
-		res, err := client.Get(healthEndpoint)
+		req, err := http.NewRequest("GET", healthEndpoint, nil)
+		if err != nil {
+			return false
+		}
+		req.Header.Set("X-Rcfrp", sessionToken(home))
+		res, err := client.Do(req)
 		if err != nil {
 			return false
 		}
 		defer res.Body.Close()
+		status.Nonce = ""
 		return json.NewDecoder(res.Body).Decode(&status) == nil && status.Nonce != ""
 	}
 	command := func(action string) {

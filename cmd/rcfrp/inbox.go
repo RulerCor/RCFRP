@@ -17,7 +17,7 @@ import (
 )
 
 // A desktop shortcut can open a file while the console is already running.
-// Only the random, short-lived ticket enters browser history. A ticket stores
+// Only a random, short-lived ticket crosses processes. A ticket stores
 // the path and digest locally, never a second copy of the network credential.
 const inbox = ".rcfrp-inbox"
 
@@ -41,7 +41,7 @@ func readImport(path string) ([]byte, error) {
 		Schema        int
 		Name, Product string
 	}
-	if json.Unmarshal(raw, &head) != nil || head.Schema != 1 || !validName(head.Name) {
+	if json.Unmarshal(raw, &head) != nil || !validName(head.Name) {
 		return nil, errors.New("无法识别此文件")
 	}
 	if ext == ".rcfrp" {
@@ -49,8 +49,8 @@ func readImport(path string) ([]byte, error) {
 		if json.Unmarshal(raw, &b) != nil || !b.valid() {
 			return nil, errors.New("接入文件或证书无效")
 		}
-	} else if head.Product != "RCFRP" {
-		return nil, errors.New("无效的访问文件")
+	} else if _, e := parseAccessFile(raw); e != nil {
+		return nil, e
 	}
 	return raw, nil
 }
@@ -87,7 +87,7 @@ func cleanInbox() {
 }
 func (r *router) openImport(w http.ResponseWriter, q *http.Request) {
 	if !r.authorized(q) {
-		http.Error(w, "请从本机面板操作", 403)
+		http.Error(w, "请从本机客户端操作", 403)
 		return
 	}
 	var ask struct{ Ticket string }
@@ -114,15 +114,4 @@ func (r *router) openImport(w http.ResponseWriter, q *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Write(raw)
-}
-
-func existingConsole() bool {
-	c := http.Client{Timeout: 2 * time.Second, Transport: &http.Transport{DisableKeepAlives: true}, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}
-	res, err := c.Get(healthEndpoint)
-	if err != nil {
-		return false
-	}
-	defer res.Body.Close()
-	var view struct{ Product, Nonce string }
-	return res.StatusCode == 200 && json.NewDecoder(http.MaxBytesReader(nil, res.Body, 4<<20)).Decode(&view) == nil && view.Product == "RCFRP" && view.Nonce != ""
 }

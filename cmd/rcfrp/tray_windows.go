@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	_ "embed"
 	"encoding/binary"
 	"fmt"
 	"log"
@@ -75,9 +76,13 @@ func kernelCall(name string, args ...uintptr) uintptr {
 	res, _, _ := kernel32.NewProc(name).Call(args...)
 	return res
 }
+
+//go:embed icon.ico
+var brand []byte
+
 func loadBrand() uintptr {
-	raw, e := dashboard.ReadFile("panel/icon.ico")
-	if e != nil || len(raw) < 22 {
+	raw := brand
+	if len(raw) < 22 {
 		return 0
 	}
 	get := binary.LittleEndian
@@ -138,7 +143,7 @@ type trayWindow struct {
 func (t *trayWindow) notify(op uintptr, title, detail string) bool {
 	d := winNotice{hwnd: t.hwnd, id: 1, flags: 1 | 2 | 4, message: trayEvent, icon: t.icon}
 	d.size = uint32(unsafe.Sizeof(d))
-	wideCopy(d.tip[:], "RCFRP · 单击打开面板，右击管理隧道")
+	wideCopy(d.tip[:], "RCFRP · 单击打开主窗口，右击管理隧道")
 	if title != "" {
 		d.flags |= 16
 		d.infoFlags = 1
@@ -166,6 +171,17 @@ func (t *trayWindow) refresh() {
 		t.notify(1, "RCFRP", fmt.Sprintf("%d 条隧道已注册。右击托盘图标可复制地址。", len(changed)))
 	}
 }
+func (r *router) confirmExit(hwnd uintptr) bool {
+	if r.quiet(time.Now(), true) {
+		return true
+	}
+	message, title := wide("有活动会话、未完成的编辑或正在进行的任务。退出将中断当前连接并丢弃未保存的内容，是否退出？"), wide("RCFRP")
+	result := userCall("MessageBoxW", hwnd, uintptr(unsafe.Pointer(message)), uintptr(unsafe.Pointer(title)), 0x124)
+	runtime.KeepAlive(message)
+	runtime.KeepAlive(title)
+	return result == 6
+}
+
 func (t *trayWindow) popup() {
 	version, items := t.router.shortcuts()
 	menu := userCall("CreatePopupMenu")
@@ -181,11 +197,11 @@ func (t *trayWindow) popup() {
 	appendItem(1, 0, "打开 RCFRP")
 	appendItem(0, 0x800, "")
 	if len(items) == 0 {
-		appendItem(0, 1, "在面板中加入网络或新建隧道")
+		appendItem(0, 1, "在主窗口中加入网络或新建隧道")
 	}
 	for i, row := range items {
 		if i >= 12 {
-			appendItem(1, 0, "在面板中查看全部隧道…")
+			appendItem(1, 0, "在主窗口中查看全部隧道…")
 			break
 		}
 		text := "启用　" + row.Label
@@ -208,18 +224,11 @@ func (t *trayWindow) popup() {
 	userCall("PostMessageW", t.hwnd, 0, 0, 0)
 	switch {
 	case id == 1:
-		go openPanel()
+		go t.router.present("")
 	case id == 2:
-		if !t.router.quiet(time.Now(), true) {
-			message, title := wide("仍有活动会话。退出将断开当前连接，是否继续？"), wide("RCFRP")
-			result := userCall("MessageBoxW", t.hwnd, uintptr(unsafe.Pointer(message)), uintptr(unsafe.Pointer(title)), 0x124)
-			runtime.KeepAlive(message)
-			runtime.KeepAlive(title)
-			if result != 6 {
-				return
-			}
+		if t.router.confirmExit(t.hwnd) {
+			t.cancel()
 		}
-		t.cancel()
 	case id >= 100 && id < 100+len(items):
 		item := items[id-100]
 		if err := t.router.toggleShortcut(version, item); err != nil {
@@ -245,7 +254,7 @@ func (t *trayWindow) windowProc(hwnd uintptr, msg uint32, w, l uintptr) uintptr 
 	case trayEvent:
 		switch l {
 		case 0x202, 0x405:
-			go openPanel()
+			go t.router.present("")
 		case 0x205, 0x7b:
 			t.popup()
 		}

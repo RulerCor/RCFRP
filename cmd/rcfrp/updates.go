@@ -288,7 +288,7 @@ func (u *updater) tick(now time.Time) {
 }
 func (r *router) updateAPI(w http.ResponseWriter, q *http.Request) {
 	if !r.authorized(q) || r.updates == nil {
-		http.Error(w, "请从本机面板操作", 403)
+		http.Error(w, "请从本机客户端操作", 403)
 		return
 	}
 	var cmd updateCommand

@@ -16,14 +16,14 @@ import (
 	"time"
 )
 
-func TestDashboard(t *testing.T) {
+func TestLocalStatus(t *testing.T) {
 	r := router{nodes: []*edge{{host: "127.0.0.1", up: func() bool { return true }}}}
 	for _, auto := range []bool{false, true} {
 		r.transfer = auto
 		for _, path := range []string{"/", "/status"} {
 			w := httptest.NewRecorder()
 			r.status(w, httptest.NewRequest("GET", "http://127.0.0.1:17890"+path, nil))
-			if w.Code != 200 || (path == "/status" && !strings.Contains(w.Body.String(), fmt.Sprintf("\"transfer\":%t", auto))) || (path == "/" && !strings.Contains(w.Body.String(), "RCFRP")) {
+			if path == "/" && w.Code != 404 || path == "/status" && (w.Code != 200 || !strings.Contains(w.Body.String(), fmt.Sprintf("\"transfer\":%t", auto))) {
 				t.Fatal(w.Code)
 			}
 		}

@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"io"
 	"math/rand/v2"
@@ -14,7 +15,9 @@ import (
 	"time"
 )
 
-func (p profile) visitor() bool { return p.Mode == "access-tcp" || p.Mode == "access-udp" }
+func (p profile) visitor() bool {
+	return p.Mode == "access-tcp" || p.Mode == "access-udp" || p.Mode == "access-balanced"
+}
 func (p profile) transport() string {
 	if p.Mode == "udp" || p.Mode == "access-udp" {
 		return "udp"
@@ -39,14 +42,15 @@ type accessView struct {
 	Paths []pathStats
 }
 type access struct {
-	r        *router
-	cfg      profile
-	ctx      context.Context
-	cancel   context.CancelFunc
-	listener io.Closer
-	mu       sync.Mutex
-	paths    []*accessPath
-	cursor   int
+	r         *router
+	cfg       profile
+	tlsConfig *tls.Config
+	ctx       context.Context
+	cancel    context.CancelFunc
+	listener  io.Closer
+	mu        sync.Mutex
+	paths     []*accessPath
+	cursor    int
 }
 
 func (a *access) status() accessView {
@@ -127,6 +131,9 @@ func (a *access) success(p *accessPath, rtt time.Duration) {
 	}
 }
 func (a *access) dial() (*accessPath, net.Conn) {
+	if a.cfg.Mode == "access-balanced" {
+		return a.dialBalanced()
+	}
 	tried := map[string]bool{}
 	proto := a.cfg.transport()
 	ctx, cancel := context.WithTimeout(a.ctx, 7*time.Second)
@@ -189,7 +196,9 @@ func (a *access) acceptTCP(ln net.Listener) {
 			done := make(chan struct{})
 			go func() {
 				io.Copy(remote, c)
-				remote.(*net.TCPConn).CloseWrite()
+				if half, ok := remote.(interface{ CloseWrite() error }); ok {
+					half.CloseWrite()
+				}
 				close(done)
 			}()
 			io.Copy(accessWriter{c, path}, remote)
@@ -298,7 +307,7 @@ func (r *router) reconcileAccess() {
 	}
 	for id, a := range r.access {
 		p, ok := desired[id]
-		if !ok || a.ctx.Err() != nil || a.cfg.Port != p.Port || a.cfg.Mode != p.Mode || !slices.Equal(a.cfg.Edges, p.Edges) {
+		if !ok || a.ctx.Err() != nil || a.cfg.Port != p.Port || a.cfg.Mode != p.Mode || a.cfg.Certificate != p.Certificate || !slices.Equal(a.cfg.Edges, p.Edges) {
 			a.close()
 			delete(r.access, id)
 		}
@@ -309,6 +318,9 @@ func (r *router) reconcileAccess() {
 		}
 		ctx, cancel := context.WithCancel(context.Background())
 		a := &access{r: r, cfg: p, ctx: ctx, cancel: cancel, cursor: rand.IntN(len(p.Edges))}
+		if p.Mode == "access-balanced" {
+			a.tlsConfig, _ = visitorConfig(p.Certificate)
+		}
 		for _, k := range p.Edges {
 			a.paths = append(a.paths, &accessPath{pathStats: pathStats{Address: k, Phase: "idle"}})
 		}

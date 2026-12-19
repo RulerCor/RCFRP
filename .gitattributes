@@ -12,6 +12,9 @@
 *.iss text eol=lf
 *.rc text eol=lf
 *.ico binary
+*.cs text eol=lf
+*.xaml text eol=lf
+*.manifest text eol=lf
 .gitignore text eol=lf
 .gitattributes text eol=lf
 go.mod text eol=lf

@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RCFRP · 隧道管理</title>
+<style>
+:root{--ink:#171a1c;--paper:#f2f3ef;--yellow:#ffdc29;--line:#c8cbc4;--green:#00664d;--warm:#924007;--white:#fff;--mono:Consolas,monospace}
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 "Segoe UI","Microsoft YaHei",sans-serif;background:var(--paper);color:var(--ink)}
+h1,h2,h3,p{margin:0}button,input,select{font:inherit;color:inherit}
+button,.file{background:transparent;border:1px solid var(--ink);padding:10px 17px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;font-weight:650;gap:10px;transition:background .12s,transform .12s;min-height:46px}
+button:hover,.file:hover{background:#e1e4db}button:active{transform:translateY(2px)}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #0089bd;outline-offset:2px}
+button:disabled{cursor:default;background:#e4e5de;color:#303431}button.black{background:var(--ink);color:white}button.black:hover{background:#34383c}
+.primary{background:var(--yellow);border-color:var(--yellow)}.primary:hover{background:#ffe873}
+header{background:#131517;color:white}
+.bar,main{max-width:1472px;margin:auto;padding:0 clamp(20px,4vw,70px)}
+.bar,.line,.tools,nav,.spread,.title,.flag{display:flex;align-items:center}
+.bar,.spread{justify-content:space-between;gap:16px}.bar{min-height:76px}
+.brand{display:flex;align-items:center;gap:11px;font:900 italic 26px Arial;letter-spacing:-1px}
+nav{align-self:stretch;gap:10px}nav button{border:0;position:relative;align-self:stretch;padding:0 22px}
+nav button:hover{background:#282b2e}nav button.on{color:var(--yellow)}nav button.on:after{content:"";position:absolute;bottom:0;height:4px;background:currentColor;left:15px;right:15px}
+.flag{gap:9px;font-weight:650}.dot{width:10px;height:10px;background:currentColor;display:inline-block;border-radius:50%;flex:none}
+#link .dot{background:#54dfac}#link.off .dot{background:#ff8653}
+main{padding-top:34px;padding-bottom:64px}.title{gap:18px;margin-bottom:28px;flex-wrap:wrap}
+h1{font-size:clamp(32px,3vw,48px);letter-spacing:-.045em;line-height:1.2}
+.title:before{content:"";width:9px;height:40px;background:var(--yellow);transform:skew(-14deg);margin-left:5px}
+.tools{margin-left:auto;gap:10px;flex-wrap:wrap}.grid{display:grid;grid-template-columns:minmax(254px,26%) minmax(0,1fr);gap:24px;align-items:start}
+aside{display:grid;gap:8px;min-width:0}input,select{background:white;border:1px solid #818780;min-height:46px;padding:9px 12px;width:100%;min-width:0}
+#list{display:grid;gap:8px;max-height:66vh;overflow:auto;padding:3px;margin:-3px}
+.item{display:grid;grid-template-columns:1fr auto;text-align:left;padding:18px;gap:10px;border:1px solid var(--line);background:white;min-width:0;position:relative}
+.item.selected{color:white;background:var(--ink);border-color:var(--ink);box-shadow:inset 5px 0 var(--yellow)}
+.item strong{font-size:19px;grid-column:1/-1;overflow-wrap:anywhere}
+.item .state{font-weight:500}.selected .state{color:var(--yellow)}
+.mono,code{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.work{background:white;border:1px solid var(--line);min-width:0}
+.head,.foot,.entry,.log{padding:22px 26px;flex-wrap:wrap}
+h2{font-size:26px;overflow-wrap:anywhere;line-height:1.35}.line{gap:12px;flex-wrap:wrap}.head p{margin-top:5px}
+.stage{background-color:#e9ece6;background-image:radial-gradient(#bcc1b9 1px,transparent 1px);background-size:16px 16px;position:relative;display:grid;grid-template-columns:42% minmax(0,1fr);padding:28px 5%;gap:8%;align-items:center;min-height:288px;border-block:1px solid var(--line);overflow:hidden;isolation:isolate}
+.stage:before{content:"";position:absolute;left:0;top:0;width:108px;height:8px;background:repeating-linear-gradient(-55deg,#1b1e21 0 5px,transparent 5px 10px)}
+.host{text-align:center;justify-self:start;position:relative;z-index:1}
+.host svg{width:172px;display:block;margin:auto}.host b,.host code{background:#e9ece6;display:block;padding:1px 5px}
+.host b{font-size:18px}
+#routes{display:grid;gap:14px}.route{padding:14px 16px;background:white;position:relative;box-shadow:0 2px 0 #d7d9d4;border-left:4px solid var(--ink)}
+.route .spread{flex-wrap:wrap;gap:6px}.route b{font-size:18px}.route .mono{display:block;margin-top:5px;overflow-wrap:anywhere}
+.route.ready{border-color:var(--green)}.ok{color:var(--green)}.warn{color:var(--warm)}
+#wires{position:absolute;inset:0;width:100%;height:100%;z-index:-1;overflow:visible}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);border-bottom:1px solid var(--line);padding:20px 0}
+.stats>div{padding:0 24px;border-left:1px solid var(--line)}.stats>div:first-child{border:0}
+.stats strong{font:700 30px/1.3 var(--mono);margin-right:7px}.stats b{display:block;font-weight:500}
+.entry+.entry,.log+.log{border-top:1px solid var(--line)}
+.entry code,.entry span{display:block;overflow-wrap:anywhere}.entry code{font-weight:700;margin-top:4px;font-size:17px}
+.foot{background:#f9faf6;border-top:1px solid var(--line)}
+.note{margin-top:18px}.empty{text-align:center;padding:56px 18px;background:white;border:1px dashed #818780}
+.empty h2{margin-bottom:12px}.empty button{margin-top:18px}
+#notice{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);padding:16px 24px;background:var(--ink);color:white;max-width:92vw;box-shadow:inset 5px 0 var(--yellow);z-index:5;width:max-content}
+[hidden]{display:none!important}
+dialog{width:min(550px,94vw);max-height:92dvh;padding:0;border:0;background:white;color:inherit;box-shadow:0 22px 80px #0004}
+dialog[open]{animation:enter .16s ease-out}
+@keyframes enter{from{transform:translateY(9px);opacity:.4}}
+dialog::backdrop{background:#11161989}
+dialog h2{font-size:23px}dialog .top{background:var(--ink);color:white;padding:16px 24px;border-left:7px solid var(--yellow)}
+.top button{border:0;font-size:26px;padding:0 8px}.top button:hover{background:#383c3f}
+#body{display:grid;gap:17px;padding:24px}#body label{display:grid;gap:6px;font-weight:600}
+fieldset{margin:0;padding:12px;border:1px solid var(--line);min-width:0}#body label.check{display:flex;align-items:center;min-height:40px;gap:12px;font-weight:500;overflow-wrap:anywhere}
+input[type=checkbox]{width:20px;min-height:20px;accent-color:var(--ink)}
+#body p{overflow-wrap:anywhere}#error{margin:0 24px 14px;color:#982810;font-weight:700}#error:empty{display:none}
+.log{background:white;overflow-wrap:anywhere}.log strong{font-size:18px}.log p{margin-top:6px}
+@media(max-width:1000px){.grid{grid-template-columns:1fr}#list{display:flex;flex-wrap:wrap;max-height:220px}.item{flex:1 1 229px}.bar{flex-wrap:wrap;gap:10px;padding-top:16px}nav{order:3;width:100%}nav button{flex:1;padding:13px 6px}.stage{min-height:260px}}
+@media(max-width:620px){main{padding:22px 14px 56px}.bar{padding-inline:14px}.brand{font-size:21px;gap:6px}.brand svg{width:32px}.title{gap:12px;margin-bottom:18px}.tools{margin:0;width:100%}.tools button{flex:1}.grid{gap:14px}.head,.foot,.entry,.log{padding:16px}.head .line,.entry button{width:100%}.head button,.foot button{flex:1}.stats>div{padding:0 10px}.stats strong{font-size:22px}.stats b{line-height:1.4}.stage{display:block;padding:18px 14px}.host{display:grid;grid-template-columns:86px 1fr;align-items:center;text-align:left;justify-self:stretch;margin-bottom:18px}.host svg{grid-row:1/3;width:82px}#wires{display:none}#routes{gap:8px}.route{padding:10px 12px}.item{padding:12px;gap:5px}.entry code{font-size:16px}.entry>div{min-width:0}.log .line{width:100%}.log button{flex:1}.spread{gap:10px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+.welcome{display:grid;grid-template-columns:3fr 2fr;align-items:center;background:#191c1f;color:white;padding:clamp(24px,4vw,64px);gap:30px;overflow:hidden;position:relative}
+.welcome h2{font-size:clamp(30px,3.5vw,54px);letter-spacing:-.05em;margin-bottom:16px}
+.welcome p{max-width:36em;margin-bottom:26px}.welcome button{color:var(--ink);min-height:48px}
+.welcome button:not(.primary){background:#fff}.welcome .art{position:relative;display:grid;place-items:center;background:radial-gradient(#59605c 1px,transparent 1px);background-size:14px 14px;min-height:260px}
+.art:before{content:"";position:absolute;background:var(--yellow);width:58%;height:130%;transform:skew(-22deg)}
+.art svg{width:78%;max-width:284px;position:relative;filter:drop-shadow(6px 14px 4px #14171e44)}
+#network .log{border-inline-start:5px solid var(--ink)}
+.brand span{font:600 16px var(--mono);letter-spacing:normal}
+@media(max-width:740px){.welcome{grid-template-columns:1fr}.welcome .art{min-height:140px;order:-1;overflow:hidden}.art svg{width:155px}.welcome .line button{width:100%}nav{gap:0}nav button{padding:10px 0;white-space:nowrap}.brand span{display:none}.tools{flex-wrap:wrap}.tools button{white-space:nowrap;padding:10px 8px}}
+</style>
+</head>
+<body>
+<header><div class="bar">
+<div class="brand"><svg width="44" height="37" viewBox="0 0 48 38" aria-hidden="true"><path fill="#ffdc29" d="M0 34 14 4H47L42 14H21L11 34ZM17 34 25 18H41L36 27H31L28 34Z"/></svg>RCFRP <span id="ver"></span></div>
+<nav aria-label="主导航"><button data-tab="work">隧道管理</button><button data-tab="network">组织网络</button><button data-tab="archive">归档库</button><button data-tab="history">版本历史</button></nav>
+<div class="flag" id="link"><i class="dot"></i><span>连接中</span></div></div></header>
+<main>
+<div class="title"><h1>隧道管理</h1><div class="tools" id="actions"><button data-act="import">导入配置</button><button class="black" data-act="new">＋ 新建隧道</button></div></div>
+<p id="offline" class="warn" hidden>本地客户端未响应。当前显示上次数据，请启动客户端。</p>
+<div class="grid" id="workspace">
+<aside><input type="search" id="search" placeholder="搜索名称或端口" aria-label="搜索名称或端口"><div id="list"></div></aside>
+<section id="detail"></section>
+</div>
+<section id="network" hidden></section><section id="history" hidden></section>
+</main>
+<div id="notice" role="status" hidden></div>
+<dialog id="dialog" aria-labelledby="heading"><form id="form">
+<div class="spread top"><h2 id="heading"></h2><button type="button" aria-label="关闭" data-act="close">×</button></div>
+<div id="body"></div><p role="alert" id="error"></p>
+<div class="foot line"><button type="button" data-act="close">取消</button><button type="submit" id="submit" class="primary">保存</button></div>
+</form></dialog>
+<input hidden type="file" accept=".rcfrp" id="pair"><input hidden type="file" accept=".json" id="file">
+<script>
+const $=id=>document.getElementById(id), esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
+const modes={auto:'Minecraft 自动分流',direct:'Minecraft 直通',tcp:'通用 TCP'}
+const icon='<svg viewBox="0 0 180 148" aria-hidden="true"><defs><g id="unit"><path fill="#20252a" d="M14 36 86 6l80 29v26L93 94 14 65Z"/><path fill="#485055" d="M14 36 94 65v29L14 65Z"/><path fill="#a1aaa9" d="m14 36 72-30 80 29-72 30Z"/><path fill="#636e70" d="m27 36 59-24 65 23-57 24Z"/><path fill="#ffda24" d="m22 45 34 12v10L22 55Z"/><path stroke="#dbe2dd" stroke-width="2" d="M62 59v10m5-8v10m5-8v10m5-8v10m5-8v10"/><path fill="#090f14" d="m101 70 57-25v12l-57 25Z"/><path fill="#ffdc29" d="m106 71 12-5v5l-12 5Z"/></g></defs><path fill="#0002" d="m1 108 79-34 98 34-81 36Z"/><use href="#unit" y="43"/><use href="#unit" y="9"/><path fill="#ffc916" d="m44 43 58-26 19 7-58 26Z"/><path stroke="#21252a" stroke-width="3" d="m59 38 14 5m-6-9 14 5m-6-9 14 5m-5-8 14 5"/></svg>'
+let pairing,data,tab='work',id='',version=0,task,toastTimer,busy=false,last=0
+const key=n=>n.edge+':'+n.port
+const addr=n=>n.edge+(n.port===25565?'':':'+n.port)
+const current=()=>data.current.Items.find(p=>p.ID===id)
+const btn=(a,t,c='')=>'<button class="'+c+'" data-act="'+a+'">'+t+'</button>'
+function notify(t){$('notice').textContent=t;$('notice').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('notice').hidden=true,3600)}
+function put(id,html){const e=$(id);if(e._last!==html){e.innerHTML=html;e._last=html}}
+function draw(){
+ const stage=$('stage');if(!stage||!stage.offsetWidth)return
+ const box=stage.getBoundingClientRect(),host=$('host').getBoundingClientRect(),x=host.right-box.left-32,y=host.top-box.top+host.height/2
+ put('wires',[...document.querySelectorAll('.route')].map(e=>{let b=e.getBoundingClientRect(),end=b.left-box.left,dy=b.top-box.top+b.height/2-y,turn=Math.min(Math.abs(dy),(end-x)*.55)
+ return '<path d="M'+x+' '+y+' H'+(x+16)+' l'+turn+' '+(Math.sign(dy)*turn)+' L'+(end-20)+' '+(y+dy)+' H'+end+'" fill="none" stroke="'+(e.classList.contains('ready')?'#00664d':'#313a3e')+'" stroke-width="3" '+(e.classList.contains('ready')?'':'stroke-dasharray="7 6"')+'/>'}).join(''))
+}
+function render(){
+ if(!data)return
+ const history=tab==='history',arch=tab==='archive'
+ document.querySelectorAll('[data-tab]').forEach(b=>{let on=b.dataset.tab===tab;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);if(on)document.querySelector('h1').textContent=b.textContent})
+ const netTab=tab==='network'||(tab==='work'&&!data.nodes.length)
+ $('ver').textContent='v'+data.version
+ $('workspace').hidden=history||netTab;$('history').hidden=!history;$('actions').hidden=tab!=='work'||netTab
+ $('network').hidden=!netTab
+ if(netTab){
+ const buttons=btn('pair','加入网络','primary')+btn('generate','生成部署包')
+ put('network',!data.nodes.length?'<div class="welcome"><div><h2>连接你的第一组节点</h2><p>已有组织接入文件？导入后就能配置隧道。首次自建网络时，先为服务器生成独立的证书和端口配置。</p><div class="line">'+buttons+'</div></div><div class="art">'+icon+'</div></div>':
+ '<div class="spread log"><h2>'+data.nodes.filter(n=>n.ready).length+' / '+data.nodes.length+' 个入口在线</h2><div class="line">'+buttons+'</div></div>'+data.nodes.map((n,i)=>'<article class="spread log"><div><strong>'+esc(n.org||'本地配置')+'　入口 '+(i+1)+'</strong><p><code>'+esc(key(n))+'</code>　'+n.sessions+' 会话　'+n.Mbps.toFixed(2)+' Mbps</p></div><b class="'+(n.ready?'ok':'warn')+'">'+(n.ready?'已连接':'等待注册')+'</b></article>').join('')+'<p class="note">每个入口可启用一条隧道。注册成功后，可在隧道管理中选择本机服务。</p>')
+ return}
+
+ if(history){
+ put('history',[data.current,...data.history].map((v,i)=>'<article class="spread log"><div><strong>V'+v.Version+'　'+esc(v.Reason)+'</strong><p>'+new Date(v.At).toLocaleString()+'</p></div>'+(i?btn('restore-'+v.Version,'预览并恢复'):'<b class="ok">当前版本</b>')+'</article>').join('')+'<p class="note">保留最近 50 个历史版本。恢复会创建新版本。</p>');return}
+ const query=$('search').value.trim().toLowerCase()
+ let items=data.current.Items.filter(p=>p.Archived===arch&&(p.Name+' '+p.Port).toLowerCase().includes(query))
+ if(!items.some(p=>p.ID===id))id=items[0]?.ID||''
+ put('list',items.map(p=>'<button class="item '+(p.ID===id?'selected':'')+'" data-id="'+esc(p.ID)+'" aria-pressed="'+(p.ID===id)+'"><strong>'+esc(p.Name)+'</strong><span class="mono">TCP / '+p.Port+'</span><span class="state">'+(arch?'已归档':p.Enabled?'已启用':'已暂停')+'</span></button>').join(''))
+ const p=current()
+ if(!p){put('detail','<div class="empty"><h2>'+(query?'未找到匹配的隧道':arch?'还没有归档':'还没有隧道')+'</h2>'+(query?btn('clear','清空搜索'):arch?'归档后的隧道可以随时取回。':btn('new','新建隧道','primary'))+'</div>');return}
+ if($('detail').dataset.identity!==p.ID+'-'+data.current.Version || !$('routes')){
+ $('detail').dataset.identity=p.ID+'-'+data.current.Version
+ put('detail','<article class="work"><div class="spread head"><div><h2>'+esc(p.Name)+'</h2><p>'+modes[p.Mode]+'</p></div><div class="line">'+(arch?btn('unarchive','取回隧道','primary'):btn('edit','编辑')+btn(p.Enabled?'stop':'start',p.Enabled?'暂停隧道':'启用隧道','primary'))+'</div></div>'+
+ '<div class="stage" id="stage"><svg id="wires" aria-hidden="true"></svg><div class="host" id="host">'+icon+'<b id="local"></b><code>127.0.0.1:'+p.Port+'</code></div><div id="routes"></div></div>'+
+ '<div class="stats" id="stats"></div><div id="endpoints"></div><div class="spread foot">'+btn('export','导出配置')+(arch?'':btn('archive','移入归档'))+'</div></article><p class="note" id="hint"></p>')}
+ const local=data.ports===null?null:!!data.ports[p.Port]
+ $('local').textContent=local===null?'本机服务未检测':local?'本机服务已监听':'等待本机服务'
+ $('local').className=local?'ok':'warn'
+ let ready=0,count=0,rate=0,entries=''
+ put('routes',p.Edges.map(k=>{
+ let n=data.nodes.find(n=>key(n)===k),ok=n?.ready&&p.Enabled,index=data.nodes.indexOf(n)+1
+ let state=!n?'入口缺失':!p.Enabled?'未分配':ok?'已连接':'连接中'
+ if(ok)ready++
+ if(p.Enabled&&n){count+=n.sessions;rate+=n.Mbps}
+ if(n)entries+='<div class="spread entry"><div><span>入口 '+index+'</span><code>'+esc(addr(n))+'</code></div>'+btn('copy-'+index,'复制地址')+'</div>'
+ return '<div class="route '+(ok?'ready':'')+'"><div class="spread"><b>'+(n?'入口 '+index:'不可用')+'</b><span class="flag '+(ok?'ok':'')+'"><i class="dot"></i>'+state+'</span></div><span class="mono">'+(p.Enabled&&n?n.sessions+' 会话　'+n.Mbps.toFixed(2)+' Mbps':esc(k))+'</span></div>'}).join(''))
+ put('endpoints',entries)
+ put('stats',['入口在线','入口会话','发送速率'].map((label,i)=>'<div><b>'+label+'</b><strong>'+[ready+' / '+p.Edges.length,count,rate.toFixed(2)][i]+'</strong>'+(i===2?'Mbps':'')+'</div>').join(''))
+ $('hint').textContent=arch?'取回后默认为暂停状态。':!p.Enabled?'当前不接收新连接。':!ready?'隧道尚未注册，请检查网络和中继配置。':local===false?'隧道已连接。请在本机启动监听 '+p.Port+' 端口的服务。':'会话和发送速率按入口统计，包含尚未结束的旧连接。'
+ draw()
+}
+async function get(full=false){
+ const res=await fetch(full?'/status?full=1':'/status',{signal:AbortSignal.timeout(3000)});if(!res.ok)throw Error('状态读取失败');return res.json()
+}
+async function refresh(){
+ const seq=++last
+ try{const d=await get();if(seq!==last)return;data=d;$('offline').hidden=true;$('link').classList.remove('off');$('link').lastElementChild.textContent='管理端在线';render()}
+ catch(e){if(seq===last){$('offline').hidden=false;$('link').classList.add('off');$('link').lastElementChild.textContent='已离线'}}
+}
+function modal(title,body,action,label){
+ version=data.current.Version;task=action;$('heading').textContent=title;$('body').innerHTML=body;$('error').textContent='';$('submit').textContent=label;$('dialog').showModal()
+}
+function editor(p,edit=false){
+ const from=p||{Name:'',Mode:'tcp',Port:'',Edges:[]}
+ const options=data.nodes.map((n,i)=>{
+ const owner=data.current.Items.find(v=>v.Enabled&&v.Edges.includes(key(n))&&v.ID!==from.ID)
+ return '<label class="check"><input type="checkbox" name="edges" value="'+esc(key(n))+'" '+(from.Edges.includes(key(n))?'checked':'')+'>'+esc(n.org||'')+' 入口 '+(i+1)+'　'+esc(key(n))+(owner?' · '+esc(owner.Name)+' 使用中':'')+'</label>'}).join('')
+ modal(edit?'编辑隧道':p?'导入为新隧道':'新建隧道','<label>隧道名称<input name="name" maxlength="48" required autofocus value="'+esc(from.Name)+'"></label><label>转发方式<select name="mode">'+Object.entries(modes).map(([k,v])=>'<option value="'+k+'" '+(from.Mode===k?'selected':'')+'>'+v+'</option>').join('')+'</select></label><label>本机端口<input type="number" required min="1" max="65535" name="port" value="'+esc(from.Port)+'"></label><fieldset><legend>公网入口</legend>'+options+'</fieldset><p>'+(edit&&p.Enabled?'保存后所选公网入口将立即转发至指定本机端口，已有连接保持原目标。':'保存后默认暂停。启用前请确认目标服务有访问控制。')+'</p>',{Action:'save',Item:{ID:edit?p.ID:''}},edit&&p.Enabled?'保存并应用':'保存隧道')
+}
+async function action(a){
+ if(a==='close'){if(!busy)$('dialog').close();return}
+ if(!data)return
+ const p=current()
+ if(a==='pair'){$('pair').click();return}
+ if(a==='generate'){
+ modal('生成组织部署包','<label>组织名称<input required name="org" maxlength="48" placeholder="组织或项目名称"></label><label>节点 IPv4 地址<input required name="hosts" placeholder="多个地址用逗号分隔"></label><label>隧道控制端口<input name="control" type="number" min="1024" max="65535" required value="17443"></label><label>公网服务端口<input name="public" type="number" min="1024" max="65535" required value="25565"></label><p>每个节点生成独立证书。将各 server 目录与对应平台的 rcfrps 放在同一目录，运行 sh install.sh。仅将 client.rcfrp 交给指定主机，部署包含私钥，请妥善保管。</p>',{Action:'generate'},'下载部署包');return}
+ if(a==='clear'){$('search').value='';render();return}
+ if(a==='new'||a==='edit'){editor(a==='edit'?p:null,a==='edit');return}
+ if(a==='import'){$('file').click();return}
+ if(a==='export'){
+ const file=new Blob([JSON.stringify({Schema:1,Name:p.Name,Mode:p.Mode,Port:p.Port,Edges:p.Edges},null,2)],{type:'application/json'})
+ const l=document.createElement('a');l.href=URL.createObjectURL(file);l.download='RCFRP-'+p.Port+'.json';l.click();setTimeout(()=>URL.revokeObjectURL(l.href),2000);return}
+ if(a.startsWith('copy-')){const value=addr(data.nodes[Number(a.slice(5))-1]);await navigator.clipboard.writeText(value);notify('已复制 '+value);return}
+ if(a.startsWith('restore-')){
+ const d=await get(true),v=d.history.find(h=>h.Version===Number(a.slice(8)))
+ if(!v||d.current.Version!==data.current.Version)throw Error('历史已更新，请重新选择')
+ modal('恢复到 V'+v.Version,'<p>将替换当前隧道列表，以下已启用的端口将立即公开。当前配置会保留在历史中。</p>'+v.Items.map(i=>'<p><b>'+esc(i.Name)+'</b> · '+modes[i.Mode]+' · '+i.Port+' · '+(i.Archived?'已归档':i.Enabled?'启用':'暂停')+'<br>'+esc(i.Edges.join(' / '))+'</p>').join(''),{Action:'restore',Restore:v.Version},'恢复并应用');return}
+ const [title,text]={start:['启用隧道','选中的公网入口将允许外部访问 127.0.0.1:'+p.Port+'。请确认服务已经设置身份验证。'],stop:['暂停隧道','暂停接收新连接，现有会话可继续。'],archive:['移入归档','停止接收新连接并保留此配置，后续可以取回。'],unarchive:['取回隧道','返回隧道管理，保持暂停状态。']}[a]
+ modal(title,'<p><b>'+esc(p.Name)+'</b></p><p>'+text+'</p><p>'+esc(p.Edges.join(' / '))+'</p>',{Action:a,Item:{ID:p.ID}},title)
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b||busy)return
+ if(b.dataset.tab){tab=b.dataset.tab;$('search').value='';render()}
+ if(b.dataset.id){id=b.dataset.id;render();$('list').querySelector('.selected')?.focus({preventScroll:true})}
+ if(b.dataset.act)action(b.dataset.act).catch(e=>notify(e.message))
+})
+$('dialog').oncancel=e=>{if(busy)e.preventDefault()}
+$('file').onchange=async e=>{
+ try{const f=e.target.files[0];if(!f)return;if(f.size>65536)throw Error()
+ const p=JSON.parse(await f.text());if(p.Schema!==1||typeof p.Name!=='string'||!Object.hasOwn(modes,p.Mode)||!Array.isArray(p.Edges)||!Number.isInteger(p.Port))throw Error()
+ editor(p)}catch{notify('请导入有效的 RCFRP 配置文件')}finally{e.target.value=''}}
+$('pair').onchange=async e=>{
+ try{let file=e.target.files[0];if(!file)return;if(file.size>262144)throw Error()
+ const v=JSON.parse(await file.text());if(v.Schema!==1||!Array.isArray(v.Nodes)||!v.Nodes.length||v.Nodes.length>64)throw Error()
+ pairing=v
+ modal('加入组织网络','<h3>'+esc(v.Name)+'</h3><p>客户端将持续连接下列节点。请仅导入可信管理员提供的文件。加入后仍需手动启用本机服务。</p>'+v.Nodes.map(n=>'<p><code>'+esc(n.Host)+'</code> · 控制 '+esc(n.Control)+' · 公网 '+esc(n.Public)+'</p>').join(''),{Action:'join'},'确认加入')
+ }catch{notify('请使用有效的 .rcfrp 接入文件')}finally{e.target.value=''}}
+$('form').onsubmit=async e=>{
+ e.preventDefault();if(busy)return
+ const values=new FormData(e.currentTarget)
+ if(task.Action==='save')Object.assign(task.Item,{Name:values.get('name').trim(),Mode:values.get('mode'),Port:Number(values.get('port')),Edges:values.getAll('edges')})
+ busy=true;$('submit').disabled=true
+ try{
+ if(['generate','join'].includes(task.Action)){
+ const gen=task.Action==='generate'
+ const body=gen?{Name:values.get('org').trim(),Hosts:values.get('hosts').replaceAll('，',',').replace(/\s/g,''),Control:Number(values.get('control')),Public:Number(values.get('public'))}:pairing
+ const res=await fetch('/'+task.Action,{method:'POST',headers:{'Content-Type':'application/json','X-Rcfrp':data.nonce},body:JSON.stringify(body)})
+ if(!res.ok)throw Error(await res.text())
+ if(gen){const link=document.createElement('a');link.href=URL.createObjectURL(await res.blob());link.download='RCFRP-Network.zip';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),4000)}
+ else{pairing=null;tab='network'}
+ $('dialog').close();await refresh();notify(gen?'部署包已生成，请保管好私钥':'已添加节点，正在连接');return
+ }
+ const res=await fetch('/change',{method:'POST',headers:{'Content-Type':'application/json','X-Rcfrp':data.nonce},body:JSON.stringify({...task,Version:version}),signal:AbortSignal.timeout(8000)})
+ if(!res.ok)throw Error(await res.text())
+ $('dialog').close();$('search').value=''
+ if(task.Action==='unarchive'||task.Action==='restore')tab='work'
+ await refresh()
+ if(task.Action==='save'&&!task.Item.ID){id=data.current.Items.at(-1)?.ID;render()}
+ notify('已保存 · V'+(version+1))
+ }catch(err){$('error').textContent=err.message}finally{busy=false;$('submit').disabled=false}}
+$('search').oninput=render
+window.addEventListener('resize',draw)
+async function poll(){await refresh();setTimeout(poll,document.hidden?8000:2000)}poll()
+</script></body></html>

@@ -1,0 +1,11 @@
+RCFRP
+Copyright 2026 RulerCor
+
+Based on frp v0.72.1 (https://github.com/fatedier/frp)
+Copyright 2016-2026 fatedier and frp contributors
+Licensed under the Apache License, Version 2.0.
+
+The relay entry point under cmd/rcfrps derives from cmd/frps in frp.
+The executable name and reported version have been adapted for RCFRP.
+The agent uses the frp client library, with RCFRP-specific routing,
+organization provisioning, local management and configuration history.

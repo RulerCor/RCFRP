@@ -28,7 +28,7 @@ namespace RCFRP
         readonly DispatcherTimer timer = new DispatcherTimer { Interval=TimeSpan.FromSeconds(2) };
         readonly List<Action> live = new List<Action>();
         readonly Queue<Func<Task>> imports = new Queue<Func<Task>>();
-        readonly Queue<double> samples = new Queue<double>();
+        readonly Queue<ServiceRates> samples = new Queue<ServiceRates>();
         readonly Stopwatch clock = Stopwatch.StartNew();
         long feedbackEnd;
         Map data;

@@ -33,11 +33,11 @@ func forward(n *edge, c net.Conn, target string, prefix []byte) {
 	}
 	done := make(chan struct{})
 	go func() {
-		io.Copy(backend, c)
+		io.Copy(counter{backend, &n.received}, c)
 		backend.(*net.TCPConn).CloseWrite()
 		close(done)
 	}()
-	io.Copy(counter{c, n}, backend)
+	io.Copy(counter{c, &n.bytes}, backend)
 	c.Close()
 	<-done
 }
@@ -94,11 +94,7 @@ func (r *router) serveTLS(n *edge, c net.Conn, peer string, port int) {
 	if e != nil {
 		return
 	}
-	if len(prefix) == 0 {
-		forward(n, c, p.target(), buf.Bytes())
-		return
-	}
-	forward(n, c, p.target(), append(prefix, buf.Bytes()...))
+	forward(n, replay{c, io.MultiReader(&buf, c)}, p.target(), prefix)
 }
 
 type httpStream struct {
@@ -108,7 +104,12 @@ type httpStream struct {
 	once   sync.Once
 }
 
-func (s *httpStream) Write(b []byte) (int, error) { return counter{s.Conn, s.n}.Write(b) }
+func (s *httpStream) Read(b []byte) (int, error) {
+	k, err := s.Conn.Read(b)
+	s.n.received.Add(int64(k))
+	return k, err
+}
+func (s *httpStream) Write(b []byte) (int, error) { return counter{s.Conn, &s.n.bytes}.Write(b) }
 func (s *httpStream) Close() error {
 	s.once.Do(func() { close(s.closed) })
 	return s.Conn.Close()

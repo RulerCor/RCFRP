@@ -223,6 +223,7 @@ func (r *router) managedUDP(ctx context.Context, n *edge, c net.Conn, peer netip
 		if _, e = app.Write(buf[:size+len(prefix)]); e != nil {
 			return
 		}
+		n.udpReceived.Add(int64(size))
 	}
 }
 

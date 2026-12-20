@@ -74,7 +74,7 @@ namespace RCFRP
                         var traffic=Tech("",16,Text,false);
                         live.Add(delegate{
                             var current=Node(key);
-                            traffic.Text=current.N(udp?"udpSessions":"sessions")+" 会话   "+Rate(current.D(udp?"udpMbps":"Mbps"))+" Mbps";
+                            traffic.Text=current.N(udp?"udpSessions":"sessions")+" 会话   "+ServiceTraffic(current,udp);
                         });
                         var desc=T(items.Count==0?(held?"组织端口已保留":"可用于新隧道"):String.Join("、",items.Select(p=>p.S("Name"))),15,Text);
                         desc.ToolTip=desc.Text;

@@ -28,22 +28,26 @@ import (
 )
 
 type edge struct {
-	managed   *managedSlot
-	info      observations
-	relay     *relay
-	udp       atomic.Pointer[udpBinding]
-	group     string
-	org       string
-	host      string
-	port      int
-	up        func() bool
-	bytes     atomic.Int64
-	active    atomic.Int64
-	udpActive atomic.Int64
-	udpBytes  atomic.Int64
-	udpRate   float64
-	rate      float64
-	pending   []time.Time
+	managed        *managedSlot
+	info           observations
+	relay          *relay
+	udp            atomic.Pointer[udpBinding]
+	group          string
+	org            string
+	host           string
+	port           int
+	up             func() bool
+	bytes          atomic.Int64
+	received       atomic.Int64
+	udpReceived    atomic.Int64
+	receiveRate    float64
+	udpReceiveRate float64
+	active         atomic.Int64
+	udpActive      atomic.Int64
+	udpBytes       atomic.Int64
+	udpRate        float64
+	rate           float64
+	pending        []time.Time
 }
 type router struct {
 	org               *orgSession
@@ -118,6 +122,8 @@ func (r *router) sample(elapsed float64) {
 	}
 	for _, n := range r.nodes {
 		r.observe(n)
+		n.receiveRate = .65*n.receiveRate + .35*float64(n.received.Swap(0))*8/1e6/elapsed
+		n.udpReceiveRate = .65*n.udpReceiveRate + .35*float64(n.udpReceived.Swap(0))*8/1e6/elapsed
 		n.udpRate = .65*n.udpRate + .35*float64(n.udpBytes.Swap(0))*8/1e6/elapsed
 		n.rate = .65*n.rate + .35*float64(n.bytes.Swap(0))*8/1e6/elapsed
 	}
@@ -173,7 +179,7 @@ func (r *router) status(w http.ResponseWriter, q *http.Request) {
 	for _, n := range r.nodes {
 		tcp, phase := n.status("tcp")
 		udp, udpPhase := n.status("udp")
-		data = append(data, map[string]any{"player": playerAddress(n), "managed": n.managed != nil, "assigned": n.assignedTo(), "reserved": cluster.IsOwnerJava(n.assignedTo()), "phase": phase, "udpReady": udp, "udpPhase": udpPhase, "udpSessions": n.udpActive.Load(), "udpMbps": n.udpRate, "org": n.org, "group": n.group, "edge": n.host, "port": n.port, "ready": tcp, "sessions": n.active.Load(), "Mbps": n.rate})
+		data = append(data, map[string]any{"player": playerAddress(n), "managed": n.managed != nil, "assigned": n.assignedTo(), "reserved": cluster.IsOwnerJava(n.assignedTo()), "phase": phase, "udpReady": udp, "udpPhase": udpPhase, "udpSessions": n.udpActive.Load(), "udpMbps": n.udpRate, "org": n.org, "group": n.group, "edge": n.host, "port": n.port, "ready": tcp, "sessions": n.active.Load(), "Mbps": n.rate, "receiveMbps": n.receiveRate, "udpReceiveMbps": n.udpReceiveRate})
 	}
 	b := r.book
 	scope := r.scopeLocked()
@@ -243,12 +249,12 @@ func (r *router) status(w http.ResponseWriter, q *http.Request) {
 
 type counter struct {
 	io.Writer
-	n *edge
+	total *atomic.Int64
 }
 
 func (c counter) Write(p []byte) (int, error) {
 	k, e := c.Writer.Write(p)
-	c.n.bytes.Add(int64(k))
+	c.total.Add(int64(k))
 	return k, e
 }
 
@@ -361,12 +367,13 @@ func (r *router) stream(n *edge, c net.Conn, peer string, port int) {
 	} else {
 		backend.SetDeadline(time.Now().Add(10 * time.Second))
 	}
-	if _, err = backend.Write(raw); err != nil {
+	incoming := counter{backend, &n.received}
+	if _, err = incoming.Write(raw); err != nil {
 		return
 	}
 	done := make(chan struct{})
-	go func() { io.Copy(backend, idleReader{c}); backend.Close(); close(done) }()
-	io.Copy(counter{c, n}, backend)
+	go func() { io.Copy(incoming, idleReader{c}); backend.Close(); close(done) }()
+	io.Copy(counter{c, &n.bytes}, backend)
 	c.Close()
 	<-done
 }

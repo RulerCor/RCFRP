@@ -165,6 +165,8 @@ func (r *router) datagrams(n *edge, c net.Conn) {
 			}
 			if _, err := a.conn.Write(payload); err != nil {
 				a.conn.Close()
+			} else {
+				n.udpReceived.Add(int64(len(pkt.Content)))
 			}
 		}
 	}

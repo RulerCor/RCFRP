@@ -67,7 +67,18 @@ namespace RCFRP
         {
             return p.B("Enabled")?p.Values("Edges").Select(Node).Where(n=>Ready(n,p)).ToList():new List<Map>();
         }
-        double Throughput(){return Nodes.Sum(n=>n.D("Mbps")+n.D("udpMbps"));}
+        struct ServiceRates { public double Sent, Received; }
+        ServiceRates Throughput()
+        {
+            return new ServiceRates {
+                Sent=Nodes.Sum(n=>n.D("Mbps")+n.D("udpMbps")),
+                Received=Nodes.Sum(n=>n.D("receiveMbps")+n.D("udpReceiveMbps"))
+            };
+        }
+        static string ServiceTraffic(Map n,bool udp)
+        {
+            return "↑ "+Rate(n.D(udp?"udpMbps":"Mbps"))+"   ↓ "+Rate(n.D(udp?"udpReceiveMbps":"receiveMbps"))+" Mbps";
+        }
         int Sessions()
         {
             return Nodes.Count!=0?Nodes.Sum(n=>n.N("sessions")+n.N("udpSessions")):
@@ -279,31 +290,48 @@ namespace RCFRP
             var up=Tech(Nodes.Count(n=>n.B("ready")||n.B("udpReady")).ToString(),29,White);
             var sites=Tech("/ "+Nodes.Count,17,White,false);
             var sessions=Tech("",29,White);
-            var speed=Tech("",29,White);
-            var line=new Polyline{Stroke=Yellow,StrokeThickness=2.5,StrokeLineJoin=PenLineJoin.Round};
+            var cyan=ColorOf("#65D9FF");
+            var sent=Tech("",19,White);
+            var received=Tech("",19,White);
+            var rates=V(Columns("86 * a",T("↑ 服务发送",15,Yellow),sent,Tech("Mbps",14,White,false)),
+                Below(Columns("86 * a",T("↓ 服务接收",15,cyan),received,Tech("Mbps",14,White,false)),4));
+            rates.ToolTip="发送为本地服务发给访问者的数据，接收为访问者发来的数据。";
+            var sendLine=new Polyline{Stroke=Yellow,StrokeThickness=2.5,StrokeLineJoin=PenLineJoin.Round};
+            var receiveLine=new Polyline{Stroke=cyan,StrokeThickness=2,StrokeLineJoin=PenLineJoin.Round,StrokeDashArray=new DoubleCollection{3,2}};
             var chart=new Canvas{Width=128,Height=44,VerticalAlignment=VerticalAlignment.Center};
             for(int i=0;i<=2;i++)
                 chart.Children.Add(new Line{X1=0,X2=128,Y1=i*20+2,Y2=i*20+2,Stroke=DarkLine,StrokeThickness=1});
-            chart.Children.Add(line);
+            chart.Children.Add(sendLine);
+            chart.Children.Add(receiveLine);
             live.Add(delegate{
                 sessions.Text=Sessions().ToString();
-                speed.Text=Rate(Throughput());
-                var pts=new PointCollection();
-                double peak=Math.Max(.01,samples.DefaultIfEmpty(0).Max());
-                int j=0;
-                foreach(double rate in samples)pts.Add(new Point(128.0*(48-samples.Count+j++)/47,42-39*rate/peak));
-                line.Points=pts;
+                var current=Throughput();
+                sent.Text=Rate(current.Sent);
+                received.Text=Rate(current.Received);
+                double peak=Math.Max(.01,samples.Select(v=>Math.Max(v.Sent,v.Received)).DefaultIfEmpty(0).Max());
+                var tx=new PointCollection();
+                var rx=new PointCollection();
+                int j=48-samples.Count;
+                foreach(var sample in samples){
+                    double x=128.0*j++/47;
+                    tx.Add(new Point(x,42-39*sample.Sent/peak));
+                    rx.Add(new Point(x,42-39*sample.Received/peak));
+                }
+                sendLine.Points=tx;
+                receiveLine.Points=rx;
             });
             var network=Box(NetworkTitle(),null,0,DarkLine);
             network.BorderThickness=new Thickness(0,0,1,0);
             network.Padding=new Thickness(0,3,10,3);
-            var stats=Columns("13* 9* 10* 9* 12* a",Right(network,compact?14:28),V(T("启用隧道",15,White),Below(H(count,Gap(total,7,6)),4)),
+            var stats=Columns("13* 9* 10* 9* 214 a",Right(network,compact?14:28),V(T("启用隧道",15,White),Below(H(count,Gap(total,7,6)),4)),
                 V(T("已注册入口",15,White),Below(H(up,Gap(sites,7,6)),4)),
                 V(T(Nodes.Count>0?"发布会话":"访问会话",15,White),Below(sessions,4)),
-                V(T("发布下行",15,White),Below(H(speed,Gap(Tech("Mbps",15,White,false),6,6)),4)),
+                Right(rates,16),
                 compact?null:chart);
+            foreach(FrameworkElement item in stats.Children)
+                item.VerticalAlignment=VerticalAlignment.Center;
             var panel=Box(stats,Coal,0,null,10);
-            panel.Padding=new Thickness(compact?16:24,shortWindow?9:15,compact?16:24,shortWindow?9:14);
+            panel.Padding=new Thickness(compact?16:24,shortWindow?10:16,compact?16:24,shortWindow?8:13);
             return panel;
         }
         FrameworkElement TunnelRow(Map p,Action pick)
@@ -453,7 +481,7 @@ namespace RCFRP
                         var now=Node(key);
                         string title=Nodes.Select(v=>v.S("group")).Distinct().Skip(1).Any()?OrganizationLabel(now.S("org")):"";
                         stats.Foreground=ready?Green:n==null?Red:Text;
-                        stats.Text=(ready?"已注册   "+now.N(UDP(p)?"udpSessions":"sessions")+" 会话   "+Rate(now.D(UDP(p)?"udpMbps":"Mbps"))+" Mbps":
+                        stats.Text=(ready?"已注册   "+now.N(UDP(p)?"udpSessions":"sessions")+" 会话   "+ServiceTraffic(now,UDP(p)):
                             !enabled?"暂停":n==null?"入口不可用":now.S(UDP(p)?"udpPhase":"phase")=="error"?"注册失败":"注册中")+
                             (title==""?"":"   ·   "+title);
                     }

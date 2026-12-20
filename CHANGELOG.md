@@ -1,3 +1,17 @@
+# RCFRP v0.10.0
+
+## 服务收发速率
+
+- 「我的隧道」分别显示本地服务发给访问者和从访问者收到的数据速率，汇总所有发布入口的 TCP 和 UDP 流量。宽窗口下，黄色实线表示发送，蓝色虚线表示接收，两条曲线共用刻度。
+- 统计栏内各列垂直居中。连接详情和入口管理也可查看各入口的收发速率。
+- 现有配置继续可用，Hub 和中继无需为此升级。
+
+## Service traffic
+
+- My Tunnels now shows how fast published services send data to visitors and receive data from them across all TCP and UDP entries. In wide windows, a solid yellow line shows outgoing traffic and a dashed blue line shows incoming traffic on the same scale.
+- The summary bar aligns each column vertically in the center. Connection details and entry management also show both rates per entry.
+- Existing configurations remain valid. No Hub or relay upgrade is required.
+
 # RCFRP v0.9.1
 
 ## Windows 界面精简

@@ -4,6 +4,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -34,6 +35,31 @@ func TestLocalStatus(t *testing.T) {
 		t.Fatal(bad.Code)
 	}
 }
+func TestServiceRates(t *testing.T) {
+	n := &edge{host: "127.0.0.1", up: func() bool { return true }}
+	r := router{nodes: []*edge{n}}
+	n.bytes.Store(250000)
+	n.received.Store(500000)
+	n.udpBytes.Store(750000)
+	n.udpReceived.Store(1000000)
+	for _, weight := range []float64{.35, .35 * .65} {
+		r.sample(2)
+		w := httptest.NewRecorder()
+		r.status(w, httptest.NewRequest("GET", "http://127.0.0.1:17890/status", nil))
+		var data struct {
+			Nodes []struct{ Mbps, ReceiveMbps, UDPMbps, UDPReceiveMbps float64 }
+		}
+		check(t, json.Unmarshal(w.Body.Bytes(), &data))
+		node := data.Nodes[0]
+		for i, got := range []float64{node.Mbps, node.ReceiveMbps, node.UDPMbps, node.UDPReceiveMbps} {
+			want := float64(i+1) * weight
+			if got < want-1e-9 || got > want+1e-9 {
+				t.Fatalf("metric %d: got %v want %v", i, got, want)
+			}
+		}
+	}
+}
+
 func TestRouting(t *testing.T) {
 	a := &edge{up: func() bool { return true }}
 	b := &edge{up: func() bool { return true }}

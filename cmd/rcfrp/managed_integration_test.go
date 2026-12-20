@@ -410,6 +410,13 @@ func TestOrganizationRouterTCPUDP(t *testing.T) {
 					}
 				}
 				c.Close()
+				wait(t, func() bool {
+					const total = 1 + 4096 + 31000
+					if proto == "udp" {
+						return n.udpReceived.Load() == total && n.udpBytes.Load() == total
+					}
+					return n.received.Load() == total && n.bytes.Load() == total
+				})
 			}
 			check(t, r.apply(change{Action: "stop", Item: p, Version: r.book.Current.Version}))
 			wait(t, func() bool { return len(r.slots) == 0 })

@@ -113,7 +113,7 @@ namespace RCFRP
             if(Nodes.Count==0)return Empty("先接入中继","打开组织发来的接入文件。接入后再选择要开放的本机程序。",
                 Flow(Btn("打开接入文件",Browse,"Accent","import"),NetworkSettingsButton()));
             buttons.Children.Add(Right(Btn("手动填写",NewProfile,"Button","add","manual")));
-            buttons.Children.Add(RunBtn("刷新服务",Discover,"Accent","refresh","rescan"));
+            buttons.Children.Add(RunBtn("刷新服务",Discover,"Button","refresh","rescan"));
             var list=new StackPanel();
             var count=T("",15,Text,true);
             string[] filters={"","tcp","udp"};
@@ -140,7 +140,7 @@ namespace RCFRP
                 var matches=services.Where(s=>(protocolFilter==""||s.S("Protocol")==protocolFilter)&&(routeMode!=1&&routeMode!=2||s.S("Protocol")=="tcp")&&
                     Contains(TitleOf(s)+" "+s.S("Process")+" "+Target(s)+" "+s.S("Protocol"),serviceFilter)).ToList();
                 count.Text="找到 "+matches.Count+" 个服务";
-                foreach(var s in matches.Take(serviceLimit))list.Children.Add(Gap(ServiceRow(s),0,0,0,9));
+                foreach(var s in matches.Take(serviceLimit))list.Children.Add(ServiceRow(s));
                 if(matches.Count>serviceLimit)list.Children.Add(Btn("继续显示",()=>{serviceLimit+=32;fill();}));
                 int port;
                 if(matches.Count==0&&Int32.TryParse(serviceFilter,out port)&&port>=1&&port<=65535&&port!=17890)
@@ -164,12 +164,12 @@ namespace RCFRP
                 serviceLimit=32;fill();
             };
             var input=Search("搜索进程或端口",serviceFilter,v=>{serviceFilter=v;serviceLimit=32;fill();});
-            var searchLine=Columns("12* 136 11*",Right(WithHint(input,"搜索进程或端口")),Right(proto),edge);
+            var searchLine=Columns("* 142",Right(WithHint(input,"搜索进程或端口")),proto);
             fill();
-            var controls=Card(V(Help("选择这台电脑上的程序，启用后即可在隧道里查看和复制访问地址。"),
-                Below(searchLine,12),Below(Columns("a *",Right(team,16),note),12)),16);
-            var summary=Gap(Columns("* a",count,T("仅列出本机回环或通配监听",14,Text)),1,17,1,11);
-            return V(controls,summary,list);
+            var controls=Card(V(Columns("* *",Right(Field("发布方式",team),16),Field("公网入口",edge)),
+                Below(Columns("a *",Right(Glyph("info",Text,18),10),note),14)),18);
+            var summary=Gap(Columns("* a",count,T("仅列出本机回环或通配监听",15,Text)),1,17,1,11);
+            return V(controls,Below(searchLine,20),summary,Box(list,White,6,null,9));
         }
 
         FrameworkElement ServiceRow(Map s)
@@ -188,7 +188,7 @@ namespace RCFRP
             Button go=null;
             if(existing!=null)
             {
-                detail=(existing.B("Enabled")?"已启用  ":"已保存  ")+existing.S("Name")+"   /   "+Mode(existing)+"   /   "+Allow(existing);
+                detail=(existing.B("Enabled")?"已启用  ":"已保存  ")+existing.S("Name")+"    "+Mode(existing)+"\n允许来源    "+Allow(existing);
                 if(existing.B("Enabled")||protect||same.Count>1)
                     go=Btn("查看隧道",()=>{selected=existing.S("ID");filter="";Navigate("tunnels");},"Ink");
                 else go=RunBtn("按原配置启用",async ()=>{await SaveChange("start",new Map{{"ID",existing.S("ID")}},s);},"Accent",null,"resume."+Identity(s));
@@ -198,7 +198,7 @@ namespace RCFRP
             else
             {
                 string[] keys=p.Values("Edges");
-                detail=p.S("Mode")=="auto"?"Java 单地址    /    "+keys.Length+" 个入口，玩家免安装":
+                detail=p.S("Mode")=="auto"?"Java 单地址，使用 "+keys.Length+" 个入口，玩家免安装":
                     (p.S("Mode")=="balanced"?"客户端均衡   ":"公网   ")+keys[0]+(keys.Length>1?"  等 "+keys.Length+" 个入口":"");
                 go=RunBtn(p.S("Mode")=="auto"?"启用单地址":"一键启用",async ()=>{await SaveChange("create",p,s);},"Accent","bolt","fast."+Identity(s));
             }
@@ -208,7 +208,7 @@ namespace RCFRP
             var acts=H(go==null?edit:Right(edit,8),go);
             var view=narrow?Columns("* a",Right(V(body,Below(hint,9)),8),acts):
                 Columns("10* 12* a",Right(body,16),Right(hint,15),acts);
-            return Card(view,15);
+            return TableRow(view,13);
         }
     }
 }

@@ -50,7 +50,7 @@ namespace RCFRP
             if(Nodes.Count==0)
                 return Empty("中继提供公网入口","有组织发来的接入文件时，打开文件即可。自己有公网服务器时，可选择独立部署或搭建组织。",
                     Flow(Btn("取回已归档的网络",()=>Navigate("archive"))));
-            var list=V(Help("在这里查看哪些公网入口已被隧道使用。暂停服务、编辑设置和复制地址，请返回隧道。"));
+            var list=V();
             foreach(var group in Nodes.Where(n=>!ReservedNode(n)).GroupBy(n=>n.S("group")))
             {
                 string id=group.Key,org=OrganizationLabel(group.First().S("org"));
@@ -58,7 +58,7 @@ namespace RCFRP
                 var summary=T(org,20,Ink,true,true);
                 var move=id.StartsWith("org-",StringComparison.Ordinal)?Btn("归档网络",()=>NetworkAction("archive",id,org),"Button",null,"retire."+id):null;
                 var panel=V(Columns("* a",Right(summary),move),
-                    Below(Help(group.Select(v=>v.S("edge")).Distinct().Count()+" 台中继   /   "+group.Count()+" 个入口"),4));
+                    Below(Help(group.Select(v=>v.S("edge")).Distinct().Count()+" 台中继提供 "+group.Count()+" 个入口"),4));
                 foreach(var n in group)
                 {
                     string key=Endpoint(n);
@@ -71,7 +71,7 @@ namespace RCFRP
                         bool held=n.B("managed")&&n.S("assigned")!="";
                         string label=items.Count==0?(held?"已分配":"空闲"):on?"已注册":error?"注册失败":"注册中";
                         var state=Flag(label,items.Count==0?Text:on?Green:error?Red:Orange);
-                        var traffic=T("",14,Text);
+                        var traffic=Tech("",16,Text,false);
                         live.Add(delegate{
                             var current=Node(key);
                             traffic.Text=current.N(udp?"udpSessions":"sessions")+" 会话   "+Rate(current.D(udp?"udpMbps":"Mbps"))+" Mbps";
@@ -84,44 +84,37 @@ namespace RCFRP
                     panel.Children.Add(narrow?(FrameworkElement)V(Mono(key,17),view):
                         Columns("205 *",Mono(key,17),view));
                 }
-                list.Children.Add(Below(Card(panel),16));
+                list.Children.Add(Gap(Card(panel),0,0,0,16));
             }
+            if(list.Children.Count==0)list.Children.Add(Note("当前网络只有保留入口。请返回隧道查看专属服务。"));
             return list;
         }
         FrameworkElement Archive(StackPanel actions)
         {
             actions.Children.Add(Btn("导入配置",Browse,"Button","import"));
-            var v=V(Help("归档只保存在本机。取回隧道后默认暂停。历史版本可以恢复当时的配置和启用状态。"));
+            var archived=V(T("本机存档",20,Ink,true),Below(Help("取回后隧道默认暂停。"),6));
             var old=Profiles.Where(p=>p.B("Archived")).ToList();
             var networks=data.Rows("archives");
-            if(old.Count!=0||networks.Count!=0)
-            {
-                v.Children.Add(Subtitle("已归档"));
-                foreach(var m in networks)
-                {
-                    var entry=m;
-                    v.Children.Add(Gap(Card(Columns("* a",Right(V(T(entry.S("Name"),17,Ink,true),Below(Help("组织网络   /   "+entry.N("Nodes")+" 台中继"),6))),
-                        Btn("取回网络",()=>NetworkAction("restore",entry.S("Group"),entry.S("Name")),"Button",null,"recover."+entry.S("Group"))),16),0,0,0,9));
-                }
-                foreach(var p in old)
-                {
-                    var item=p;
-                    v.Children.Add(Gap(Card(Columns("* a",Right(V(T(p.S("Name"),17,Ink,true),Below(Help(Mode(p)+"   /   "+Target(p)),6))),
-                        RunBtn("取回隧道",async ()=>{await SaveChange("unarchive",new Map{{"ID",item.S("ID")}});},"Button",null,"restore."+p.S("ID"))),16),0,0,0,9));
-                }
-            }
-            v.Children.Add(Subtitle("配置历史   /   最近 50 版"));
-            var current=Card(Columns("a * a",Right(Badge("当前  "+Revision,Green,Mint),13),
-                T(Current.S("Reason"),16,Ink,true,true),Mono(When(Current),15)),16);
-            v.Children.Add(current);
-            foreach(var h in data.Rows("history"))
-            {
-                var item=h;
-                v.Children.Add(Below(Card(Columns("78 * a",Tech("V"+item.N("Version"),18),
-                    V(T(item.S("Reason"),16,Ink,true,true),Below(Mono(When(item),15),6)),
-                    RunBtn("预览",()=>PreviewVersion(item.N("Version")),"Button",null,"preview."+item.N("Version"))),16),8));
-            }
-            return v;
+            if(old.Count==0&&networks.Count==0)
+                archived.Children.Add(Below(Note("暂无归档的网络或隧道。"),16));
+            foreach(var entry in networks)
+                archived.Children.Add(TableRow(Columns("* a",Right(V(T(entry.S("Name"),17,Ink,true,true),
+                    Below(Help("组织网络，含 "+entry.N("Nodes")+" 台中继"),6))),
+                    Btn("取回网络",()=>NetworkAction("restore",entry.S("Group"),entry.S("Name")),"Button",null,"recover."+entry.S("Group")))));
+            foreach(var item in old)
+                archived.Children.Add(TableRow(Columns("* a",Right(V(T(item.S("Name"),17,Ink,true,true),
+                    Below(Help(Mode(item)),4),Below(Mono(Target(item)),4))),
+                    RunBtn("取回隧道",async ()=>{await SaveChange("unarchive",new Map{{"ID",item.S("ID")}});},"Button",null,"restore."+item.S("ID")))));
+            var history=V(T("配置历史",20,Ink,true),Below(Help("保留最近 50 版。恢复时会还原该版本的启用状态。"),6));
+            history.Children.Add(Below(Box(Columns("a *",Right(Badge("当前  "+Revision,Ink,Yellow),14),
+                V(T(Current.S("Reason"),16,White,true,true),Below(Mono(When(Current),15,White),5))),Coal,16,null,7),16));
+            foreach(var item in data.Rows("history"))
+                history.Children.Add(TableRow(Columns("68 * a",Tech("V"+item.N("Version"),18),
+                    V(T(item.S("Reason"),16,Ink,true,true),Below(Mono(When(item),15),4)),
+                    RunBtn("预览",()=>PreviewVersion(item.N("Version")),"Button",null,"preview."+item.N("Version"))),10));
+            var saved=Card(archived);
+            saved.VerticalAlignment=VerticalAlignment.Top;
+            return narrow?(FrameworkElement)V(saved,Below(Card(history),16)):Columns("2* 3*",Right(saved,18),Card(history));
         }
         async Task PreviewVersion(int version)
         {
@@ -129,30 +122,49 @@ namespace RCFRP
             var record=state.Rows("history").FirstOrDefault(v=>v.N("Version")==version);
             if(record==null||state.Obj("current").N("Version")!=Revision)throw new Notice("历史记录已变化，请刷新后再试。");
             var rows=record.Rows("Items");
-            var body=V(T(record.S("Reason"),18,Ink,true,true),Below(Help(When(record)+"   /   "+rows.Count+" 条隧道"),6),
+            var body=V(T(record.S("Reason"),18,Ink,true,true),Below(Help(When(record)+"    共 "+rows.Count+" 条隧道"),6),
                 Below(Note("恢复会重新启用当时处于开启状态的隧道。当前配置将作为新历史保留，网络凭据不会改变。",true),16));
             foreach(var p in rows)
                 body.Children.Add(Below(Box(V(Columns("* a",T(p.S("Name"),16,Ink,true),Badge(p.B("Archived")?"已归档":p.B("Enabled")?"启用":"暂停")),
-                    Below(Help(Mode(p)+"   /   "+Target(p)+"   /   "+String.Join("、",p.Values("Edges"))),6),
+                    Below(Help(Mode(p)+"    "+Target(p)+"\n入口    "+String.Join("、",p.Values("Edges"))),6),
                     Visitor(p)?null:Below(Help("允许来源   "+Allow(p)),5)),Paper,14),9));
             Dialog("恢复版本 "+version,body,"确认恢复",async ()=>{await SaveChange("restore",null,null,version);});
         }
+        string eventTerm="";
+        bool warningsOnly;
         FrameworkElement Events(StackPanel actions)
         {
             actions.Children.Add(Btn("刷新",RefreshPage,"Button","refresh"));
             var events=data.Rows("events");
-            var list=V(Help("保留本次运行最近 64 条状态变化和汇总。不会记录访客 IP、请求内容、文件路径或密钥。"));
-            if(events.Count==0)
-                list.Children.Add(Below(Card(Help("暂时没有记录。启用隧道后，可在这里查看注册结果和连接异常。")),18));
-            foreach(var ev in events.AsEnumerable().Reverse())
+            var list=V();
+            var count=Identify(T("",15,Text,true),"events.count");
+            var warnings=Check("events.warnings","仅看警告",warningsOnly);
+            Action fill=delegate
             {
-                bool warn=ev.S("Level")=="warn";
-                var message=T(ev.S("Message"),15,warn?Red:Ink,false,true);
-                string ep=ev.S("Endpoint");
-                list.Children.Add(Below(Card(Columns("92 *",Tech(StampText(ev.L("At")).Substring(11),16,Text),
-                    V(ep==""?null:Gap(T(ep,15,Ink,true,true),0,0,0,4),message)),15),9));
-            }
-            return list;
+                list.Children.Clear();
+                var matches=events.AsEnumerable().Reverse().Where(ev=>
+                    (!warningsOnly||ev.S("Level")=="warn")&&Contains(ev.S("Endpoint")+" "+ev.S("Message"),eventTerm)).ToList();
+                count.Text=matches.Count+" 条记录";
+                if(matches.Count==0)list.Children.Add(Note(events.Count==0?"暂无记录。启用隧道后可查看注册结果和连接异常。":"没有匹配的记录，请调整筛选条件。"));
+                foreach(var ev in matches)
+                {
+                    bool warn=ev.S("Level")=="warn";
+                    var message=T(ev.S("Message"),15,warn?Red:Ink,false,true);
+                    string endpoint=ev.S("Endpoint");
+                    var origin=T(endpoint,15,Text,true,true);
+                    var time=StampText(ev.L("At"));
+                    var stamp=Tech(time.Length>11?time.Substring(11):time,16,Text,false);
+                    stamp.ToolTip=time;
+                    var content=narrow?(FrameworkElement)V(endpoint==""?null:Gap(origin,0,0,0,5),message):
+                        Columns("2* 3*",Right(origin,18),message);
+                    list.Children.Add(TableRow(Columns("94 36 *",stamp,Glyph(warn?"alert":"activity",warn?Red:Text,18),content),16));
+                }
+            };
+            warnings.Click+=delegate{warningsOnly=warnings.IsChecked==true;fill();};
+            var term=Search("搜索入口或消息",eventTerm,v=>{eventTerm=v;fill();});
+            fill();
+            var tools=Columns("* a a",Right(WithHint(term,"搜索入口或消息"),24),Right(warnings,24),count);
+            return V(tools,Below(Card(list,6),14),Below(Help("仅保留本次运行最近 64 条变化和汇总。不会记录访客 IP、请求内容、文件路径或密钥。")));
         }
 
         static readonly Dictionary<string,string> Phases=new Dictionary<string,string>{
@@ -197,8 +209,9 @@ namespace RCFRP
             bool pending=waiting||phase=="ready"||phase=="available"||phase=="skipped";
             int idx=Math.Max(0,Array.IndexOf(PolicyKeys,policy.S("Mode")));
             if(!installing&&!progress)actions.Children.Add(RunBtn(phase=="failed"?"重新检查":"检查更新",()=>UpdateAction("check"),"Accent","refresh","update.check"));
-            var card=V(Columns("* a",Tech("RCFRP   v"+Program.Version,25),Badge(title,phase=="failed"?Red:Green,phase=="failed"?SoftRed:Mint)),
-                Below(Help((Update.L("Checked")>0?"上次检查   "+StampText(Update.L("Checked")):"Windows x64   /   桌面客户端")+(latest!=""?"     /     更新源版本   v"+latest:"")),9));
+            var card=V(Columns("* a",H(Right(Brand(34,Ink),10),Tech("RCFRP   v"+Program.Version,26)),
+                Badge(title,phase=="failed"?Red:phase=="current"?Green:Text,phase=="failed"?SoftRed:phase=="current"?Mint:Cool)),
+                Below(Help((Update.L("Checked")>0?"上次检查   "+StampText(Update.L("Checked")):"Windows x64 桌面客户端")+(latest!=""?"    更新源版本   v"+latest:"")),9));
             if(progress)
             {
                 var bar=new ProgressBar{Height=8,Minimum=0,Maximum=100,Foreground=Green,IsIndeterminate=phase=="checking"&&SystemParameters.ClientAreaAnimation};
@@ -223,14 +236,24 @@ namespace RCFRP
             if(controls.Children.Count!=0)card.Children.Add(Below(controls,15));
             if(pending&&Update.S("Notes")!="")
                 card.Children.Add(Below(Help(Update.S("Notes"))));
-            var preferences=V(Columns("* a",Right(V(T("更新策略",18,Ink,true),
-                Below(Help(PolicyLabels[idx]+"   /   "+(policy.S("Channel")=="preview"?"预览版":"稳定版")+"   /   "+
-                    (policy.S("Source")==""?"官方源":"组织镜像")),7))),installing?null:Btn("修改设置",PolicyDialog,"Button",null,"policy")),
-                Below(Help("更新包通过签名与哈希校验后才会安装。自动模式默认每 6 小时检查，空闲 60 秒后升级，启动检查失败时恢复上一版。")));
-            return V(Card(card),Below(Card(preferences),16),
-                Below(Card(V(T("窗口与托盘",18,Ink,true),
-                Below(StartupRow()),Below(Help("关闭窗口后仍在托盘运行。左键重新打开，右键管理隧道或退出。")),
-                Below(Help("Ctrl + N  新建隧道      Ctrl + O  导入文件      Ctrl + F  搜索      F5  刷新")))),16));
+            var preferences=V(Columns("* a",T("更新策略",19,Ink,true),installing?null:Btn("修改设置",PolicyDialog,"Button","edit","policy")),
+                Below(SettingValue("安装方式",PolicyLabels[idx])),
+                SettingValue("更新通道",policy.S("Channel")=="preview"?"预览版":"稳定版"),
+                SettingValue("下载来源",policy.S("Source")==""?"官方源":"组织镜像"),
+                Below(Help("仅安装通过签名和哈希校验的更新。自动模式每 6 小时检查，空闲 60 秒后升级。新版本启动检查失败时自动恢复上一版。")));
+            var tray=V(T("窗口与托盘",19,Ink,true),Below(StartupRow(),18),
+                Below(Help("关闭窗口后，左键点击托盘图标重新打开，右键管理隧道或退出。")),
+                Gap(Rule(),0,18,0,18),T("键盘快捷键",18,Ink,true),
+                Below(SettingValue("新建隧道","Ctrl + N")),SettingValue("导入文件","Ctrl + O"),
+                SettingValue("搜索","Ctrl + F"),SettingValue("刷新","F5"));
+            var options=V(Card(card),Below(Card(preferences),16));
+            var tools=Card(tray);
+            tools.VerticalAlignment=VerticalAlignment.Top;
+            return narrow?(FrameworkElement)V(options,Below(tools,16)):Columns("11* 9*",Right(options,18),tools);
+        }
+        static FrameworkElement SettingValue(string label,string value)
+        {
+            return Gap(Columns("* a",Help(label),T(value,15,Ink,true)),0,6,0,6);
         }
     }
 }

@@ -1,3 +1,19 @@
+# RCFRP v0.9.0
+
+## Windows 桌面工作台
+
+- 顶部导航给隧道列表和详情留出更多空间。选择隧道后，可以直接查看本机监听状态、允许来源和各入口的会话分布，复制地址或生成访问文件。
+- 发布服务时先选发布方式和公网入口，再按进程、端口或协议筛选。编辑隧道时可以更换节点并保留表单内容，按 Esc 可取消编辑。
+- 运行记录支持搜索入口或消息，也可以只显示警告。存档与配置历史分区展示，方便核对要恢复的版本。
+- 账号用量、组织管理和更新设置采用新布局。本次更新不更改隧道配置格式和网络协议，使用 v0.8.0 的 Hub 无需为界面更新单独升级。
+
+## Windows desktop workspace
+
+- Top navigation leaves more space for tunnels and their details. Select a tunnel to check the local listener, allowed sources and session distribution, copy an address or generate a visitor file.
+- Choose a publishing mode and public endpoint, then filter services by process, port or protocol. Switching relays keeps your draft. Press Esc to cancel editing.
+- Search events by endpoint or message and filter for warnings. Separate archive and history sections make it easier to review a version before restoring it.
+- Redesigned account usage, organization management and update settings. The tunnel configuration format and network protocol are unchanged. This desktop update works with v0.8.0 Hubs.
+
 # RCFRP v0.8.0
 
 ## 按地区选节点和公网端口

@@ -65,7 +65,7 @@ namespace RCFRP
         {
             Width=width;Height=height;
             await IdleUI();
-            await Task.Delay(230);
+            await Task.Delay(file=="01-welcome"?520:240);
             window.UpdateLayout();
             var bitmap=new RenderTargetBitmap((int)Math.Ceiling(window.ActualWidth),(int)Math.Ceiling(window.ActualHeight),96,96,PixelFormats.Pbgra32);
             bitmap.Render(window);
@@ -153,6 +153,8 @@ namespace RCFRP
             Require(Find<Button>(window,"nav.apps")==null&&Find<Button>(window,"nav.network")==null,"one top-level tunnel section");
             await Snap("01-welcome");
             await Snap("02-compact",850,610);
+            await Snap("44-wide",1600,900);
+            Require(scroller.ScrollableHeight==0,"welcome fits desktop");
             await ReviewTicket(ticket);
             await Snap("03-join");
             await Click("dialog.submit");
@@ -223,12 +225,32 @@ namespace RCFRP
                 await Refresh(false);
                 Require(Nodes.All(n=>n.N("sessions")==15),"30 distributed TCP sessions");
                 await Snap("11-tunnels");
+                Require(scroller.ScrollableHeight==0,"tunnel actions visible above fold");
+                var visitId=Profiles.Single(Visitor).S("ID");
+                for(int cycle=0;cycle<3;cycle++)
+                {
+                    Control<Button>("select."+visitId).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Require(Selected.S("ID")==visitId&&Find<Button>(window,"share")==null,"visitor gets its own actions");
+                    Control<Button>("select."+id).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Require(selected==id&&Control<Button>("share").IsEnabled,"publisher actions restored");
+                }
                 Console.Error.WriteLine("Live WPF frame with 30 verified sessions, 15 per test relay.");
             }
             finally{foreach(var c in clients)c.Close();}
             await Task.Delay(240);
             await Refresh(false);
             await Snap("12-narrow",844,600);
+            var edit=Control<Button>("edit");
+            Require(edit.TranslatePoint(new Point(),window).Y<window.ActualHeight-90,"compact tunnel edit visible");
+            await Click("archive");
+            await Snap("45-confirm",844,600);
+            Require(modal.HorizontalAlignment==HorizontalAlignment.Center,"short decision dialog");
+            var escape=new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
+                PresentationSource.FromVisual(window),0,System.Windows.Input.Key.Escape){
+                RoutedEvent=System.Windows.Input.Keyboard.PreviewKeyDownEvent};
+            RaiseEvent(escape);
+            await IdleUI();
+            Require(escape.Handled&&Selected.B("Enabled")&&!InDialog,"escape keeps active tunnel");
             Require(Control<TextBlock>("distribution").Text=="入口会话分布","narrow live chart");
             await Click("tunnels.network");
             Require(page=="network"&&selected==id,"network tools preserve selected tunnel");
@@ -259,6 +281,15 @@ namespace RCFRP
             await Registered(Selected);
             await Click("nav.events");
             await Snap("17-events");
+            Type("search","__no_match__");
+            Require(Control<TextBlock>("events.count").Text=="0 条记录","empty event filter");
+            Type("search","");
+            var warnings=Control<CheckBox>("events.warnings");
+            warnings.IsChecked=true;
+            warnings.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+            await Refresh(true);
+            Require(Control<CheckBox>("events.warnings").IsChecked==true&&
+                Control<TextBlock>("events.count").Text==data.Rows("events").Count(ev=>ev.S("Level")=="warn")+" 条记录","filtered warnings survive redraw");
             await Click("nav.settings");
             await Snap("18-settings");
             await Click("startup");
@@ -289,7 +320,16 @@ namespace RCFRP
             await Registered(Selected);
             var address=Active(Selected).First();
             await Snap("20-direct");
+            await Click("edit");
+            string originalName=Control<TextBox>("editor.name").Text;
+            Type("editor.name",new string('W',48));
+            await Snap("46-small-editor",820,550);
+            Require(Control<TextBox>("editor.name").Text.Length==48&&Control<Button>("dialog.submit").IsVisible,"compact editor keeps draft");
+            await Click("dialog.cancel");
+            Require(Selected.S("Name")==originalName,"cancel preserves original name");
             await Click("copy."+Endpoint(address));
+            await Click("copy."+Endpoint(address));
+            Require(Control<Button>("copy."+Endpoint(address)).Tag is DispatcherTimer,"one timer for repeated copy");
             Require(Copied==Endpoint(address),"direct address copy");
             string alias="rcfrp."+address.S("edge").Replace('.','-')+".sslip.io:"+address.S("port");
             await Click("copy."+alias);

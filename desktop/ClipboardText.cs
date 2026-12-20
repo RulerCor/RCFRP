@@ -88,12 +88,15 @@ namespace RCFRP
                 return;
             }
             Notify("已复制");
+            var pending=button.Tag as DispatcherTimer;
+            if(pending!=null){pending.Stop();pending.Start();return;}
             string original=button.Content as string;
             if(original!=null)
             {
-                button.Content="已复制";
+                button.Content=H(Right(Glyph("check",Ink,16),4),T("完成",14,Ink,true));
                 var reset=new DispatcherTimer {Interval=TimeSpan.FromMilliseconds(1600)};
-                reset.Tick+=delegate{button.Content=original;reset.Stop();};
+                button.Tag=reset;
+                reset.Tick+=delegate{button.Content=original;button.Tag=null;reset.Stop();};
                 reset.Start();
             }
         }

@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using Map=System.Collections.Generic.Dictionary<string,object>;
@@ -157,11 +158,13 @@ namespace RCFRP
                 var field=SelectableText(code,"oauth.code");
                 field.FontSize=compact?23:29;
                 field.FontWeight=FontWeights.Bold;
+                field.FontFamily=Code;
+                AutomationProperties.SetName(field,"GitHub 设备码");
                 field.HorizontalContentAlignment=HorizontalAlignment.Center;
                 field.Height=56;
                 field.VerticalContentAlignment=VerticalAlignment.Center;
                 live.Add(delegate{var span=Math.Max(0,Account.L("Expires")-DateTimeOffset.Now.ToUnixTimeSeconds());time.Text=(span/60)+" 分 "+(span%60).ToString("00")+" 秒后过期";});
-                return Card(V(Columns("* a",Right(T(UnifiedLogin?"GitHub 登录":name,20,Ink,true,true)),Flag("等待授权",Orange)),
+                var signIn=Card(V(Columns("* a",Right(T(UnifiedLogin?"GitHub 登录":name,20,Ink,true,true)),Flag("等待授权",Orange)),
                     Below(Help("将设备码填到 github.com/login/device，确认后客户端会自动登录。"),16),
                     Below(Box(Columns("* a",Right(field,14),Btn("复制设备码",delegate{
                         if(TryCopy(code))Notify("已复制设备码，请在 GitHub 页面粘贴。");
@@ -170,10 +173,13 @@ namespace RCFRP
                     Below(time),Below(Flow(Btn("打开 GitHub 授权页",OpenGitHub,"Accent","arrow","oauth.open"),
                     RunBtn("取消登录",()=>AccountAction("cancel"),"Button",null,"oauth.cancel")),18),
                     Below(Note("只确认你刚发起的操作。不要把设备码转发给任何人。"),20)),26);
+                signIn.MaxWidth=720;
+                signIn.VerticalAlignment=VerticalAlignment.Top;
+                return Below(signIn,shortWindow?0:32);
             }
             var exit=Btn(HasGitHub?"退出 GitHub":"退出登录",()=>Confirm("退出登录",
-                "断开本机的组织隧道并注销登录凭证。隧道设置仍会保留。","退出登录",()=>AccountAction("logout")),"Button",null,"account.logout");
-            var forget=error==""?null:Btn("仅清除本机登录",()=>Confirm("清除本机登录","服务器上的会话可能仍在有效期内。若设备存在风险，请联系管理员撤销会话。","清除登录",()=>AccountAction("forget")));
+                "断开本机的组织隧道并注销登录凭证。隧道设置仍会保留。","退出登录",()=>AccountAction("logout"),true),"Button",null,"account.logout");
+            var forget=error==""?null:Btn("仅清除本机登录",()=>Confirm("清除本机登录","服务器上的会话可能仍在有效期内。若设备存在风险，请联系管理员撤销会话。","清除登录",()=>AccountAction("forget"),true));
             if(!Account.B("Stored"))
             {
                 var pick=Btn("打开组织邀请",Browse,"Button","folder","account.join");
@@ -183,7 +189,7 @@ namespace RCFRP
                 {
                     var connect=name==""?null:RunBtn("接入组织",()=>StartLogin(null),"Accent","arrow","account.connect");
                     return V(warning,Card(V(Columns("* a",Right(T("@"+GitHub.S("Login"),23,Ink,true,true)),Badge("GitHub 已登录",Green,Mint)),
-                        Below(Help("GitHub ID   "+GitHub.S("ID")+(UnifiedLogin?"":"     /     登录服务   "+GitHub.S("Provider"))),8),
+                        Below(Help("GitHub ID   "+GitHub.S("ID")+(UnifiedLogin?"":"\n登录服务   "+GitHub.S("Provider"))),8),
                         Below(Help("登录凭证已在此设备加密保存"+LoginExpiry()+"。接入受信任的组织时会自动识别身份。"),8))),
                         Below(Card(V(T(name==""?"选择组织":name,20,Ink,true,true),Below(Help("组织会确认你的等级和管理权限。之前已启用的隧道会尝试重新连接。")),
                             Below(Flow(connect,pick),15))),14),Below(Flow(exit,forget),15));
@@ -193,24 +199,24 @@ namespace RCFRP
                 var join=name==""?null:RunBtn("登录并接入",()=>StartLogin(null),"Button",null,"account.connect");
                 return V(warning,Empty("登录 GitHub",UnifiedLogin?"使用 GitHub 登录，客户端会加密保存登录凭证。接入 Hub 时自动识别你的账号和设备。":name==""?
                     "首次使用请选取管理员提供的 .rcorg 作为登录服务。可以先保存身份，稍后再接入组织。":
-                    "登录服务   "+name+"    /    "+Account.S("Site")+"\n仅授权公开身份，登录凭证会加密保存在当前 Windows 账号下。",Flow(login,join,pick)),
+                    "登录服务   "+name+"    "+Account.S("Site")+"\n仅授权公开身份，登录凭证会加密保存在当前 Windows 账号下。",Flow(login,join,pick)),
                     Below(Card(V(T("只想连接朋友的服务",18,Ink,true),Below(Help("普通地址可以直接填进原应用。Minecraft 玩家只需在多人游戏中添加服务器地址。")))),16));
             }
             actions.Children.Add(RunBtn("刷新用量",()=>AccountAction("refresh"),"Button","refresh","account.refresh"));
             if(!Account.B("SignedIn"))return Card(V(T(name,22,Ink,true,true),Below(Note(error==""?"正在核实 GitHub 身份…":error,error!="")),Below(Flow(exit,forget),16)));
             var limits=AccountInfo.Obj("Limits");
             var total=limits.L("MonthlyGB");
-            var used=Tech("",27,White);
+            var used=Tech("",32,White);
             var track=new ProgressBar{Minimum=0,Maximum=100,Height=8,Foreground=Yellow,Background=DarkLine,BorderThickness=new Thickness(0)};
             live.Add(delegate{used.Text=Usage(Me.L("Used"));track.Value=total>0?Math.Min(100,Me.L("Used")/1e7/total):0;});
             var gauge=Box(V(Columns("* a",T("本月已用流量",16,White,true),Tech(Me.S("Month")+"   UTC",15,White)),
-                Below(Columns("* a",used,T("月额度   "+Cap(total," GB"),16,White)),18),total==0?null:Below(track,16)),Coal,21,null,4);
+                Below(Columns("* a",used,T("月额度   "+Cap(total," GB"),16,White)),18),total==0?null:Below(track,16)),Coal,21,null,10);
             string count=(AccountInfo.Rows("Assigned").Count+(Special==null?0:1)).ToString();
             var info=Card(V(Columns("* a",Right(T("@"+Me.S("Login"),21,Ink,true,true)),Badge(RoleText(Me),Green,Mint)),
-                Below(Help(name+"     /     GitHub ID   "+Me.S("ID")),6),Gap(Rule(),0,18,0,15),
+                Below(Help(name+"    GitHub ID   "+Me.S("ID")),6),Gap(Rule(),0,18,0,15),
                 Columns("* * *",V(Help("等级"),Below(T(Level(Me),18,Ink,true),5)),V(Help("单隧道带宽"),Below(Tech(Cap(limits.N("Mbps")," Mbps"),18),5)),
                     V(Help("已分配隧道"),Below(T(count+" / "+Cap(limits.N("Tunnels"),""),18,Ink,true),5)))));
-            var views=V(info,Below(gauge,14),Below(Help("上下行流量合并计算。每条隧道的所有中继共用带宽。暂停保留端口和名额，归档后释放。")));
+            var views=V(compact?(FrameworkElement)V(info,Below(gauge,14)):Columns("11* 10*",Right(info,16),gauge),Below(Help("上下行流量合并计算。每条隧道的所有中继共用带宽。暂停保留端口和名额，归档后释放。")));
             if(Special!=null)views.Children.Add(Below(Card(Columns("* a",Right(V(T("Minecraft Java · 专属",17,Ink,true),
                 Below(Help("使用保留的入口。暂停时保留名额。"),6)),12),
                 Btn("查看专属隧道",ShowSpecial,"Accent","bolt","account.special")),16),14));
@@ -232,14 +238,14 @@ namespace RCFRP
                         CloseDialog();
                         await Refresh(true);
                         Notify("已释放 "+address+" 的名额");
-                    }),"Button",null,"release."+id);
-                    views.Children.Add(Below(Card(Columns("* a",Mono(address),release),12),8));
+                    },true),"Button",null,"release."+id);
+                    views.Children.Add(Below(TableRow(Columns("* a",Mono(address),release),12),2));
                 }
             }
             views.Children.Add(Below(Flow(Me.B("Approved")?Btn("发布本机服务",()=>Navigate("apps"),"Accent","bolt","account.apps"):null,
                 Account.B("Admin")?Btn("组织管理",()=>Navigate("admin"),"Ink","admin","account.admin"):null,
                 Account.B("Admin")?RunBtn("保存组织邀请",SaveInvitation,"Button","folder","account.invite"):null,
-                HasGitHub?Btn("断开组织",()=>Confirm("断开组织","断开这台电脑上的组织连接并保留 GitHub 登录。重新接入时会尝试恢复已启用的隧道。","断开组织",()=>AccountAction("leave")),"Button",null,"account.leave"):null,
+                HasGitHub?Btn("断开组织",()=>Confirm("断开组织","断开这台电脑上的组织连接并保留 GitHub 登录。重新接入时会尝试恢复已启用的隧道。","断开组织",()=>AccountAction("leave"),true),"Button",null,"account.leave"):null,
                 exit,forget),20));
             return views;
         }

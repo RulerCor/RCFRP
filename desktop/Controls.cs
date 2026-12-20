@@ -15,11 +15,11 @@ namespace RCFRP
 {
     internal partial class Shell : Window
     {
-        static readonly Brush Coal = ColorOf("#171B1E"), Paper = ColorOf("#F2F3F0"), White = Brushes.White,
-            Ink = ColorOf("#141A1C"), Text = ColorOf("#303B3D"), Yellow = ColorOf("#FFDA24"),
-            Line = ColorOf("#D2D7D5"), Mint = ColorOf("#D8F1E7"), Green = ColorOf("#006143"),
-            Orange = ColorOf("#804500"), Wash = ColorOf("#FFF1C3"), Red = ColorOf("#A9221B"),
-            SoftRed = ColorOf("#FFEAE5"), Cool = ColorOf("#E7EBEA"), DarkLine = ColorOf("#3D4447");
+        internal static readonly Brush Coal = ColorOf("#171C25"), Paper = ColorOf("#F2F4F6"), White = Brushes.White,
+            Ink = ColorOf("#121821"), Text = ColorOf("#394655"), Yellow = ColorOf("#FFD536"),
+            Line = ColorOf("#D8DEE4"), Mint = ColorOf("#DDF5EC"), Green = ColorOf("#00664B"),
+            Orange = ColorOf("#834400"), Wash = ColorOf("#FFF4D3"), Red = ColorOf("#AF2924"),
+            SoftRed = ColorOf("#FFEBE9"), Cool = ColorOf("#E9EDF2"), DarkLine = ColorOf("#3C4655");
         static readonly FontFamily Latin = new FontFamily("Bahnschrift, Segoe UI, Microsoft YaHei UI");
         static readonly FontFamily Code = new FontFamily("Consolas, Microsoft YaHei UI");
         static readonly FontFamily UI = new FontFamily("Microsoft YaHei UI, Microsoft YaHei, Segoe UI");
@@ -130,7 +130,14 @@ namespace RCFRP
         }
         static Border Card(FrameworkElement child,double padding=20)
         {
-            return Box(child,White,padding,Line,4);
+            return Box(child,White,padding,SystemParameters.HighContrast?Ink:null,10);
+        }
+        static Border TableRow(FrameworkElement child,double y=13)
+        {
+            var row=Box(child,White,0,Line);
+            row.BorderThickness=new Thickness(0,0,0,1);
+            row.Padding=new Thickness(18,y,18,y);
+            return row;
         }
         static Border Rule(Brush color=null)
         {
@@ -138,7 +145,7 @@ namespace RCFRP
         }
         static Border Badge(string text,Brush color=null,Brush bg=null)
         {
-            var b=Box(T(text,14,color??Ink,true),bg??Cool,0,null,2);
+            var b=Box(T(text,14,color??Ink,true),bg??Cool,0,null,5);
             b.Padding=new Thickness(9,4,9,4);
             b.VerticalAlignment=VerticalAlignment.Center;
             b.HorizontalAlignment=HorizontalAlignment.Left;
@@ -154,9 +161,9 @@ namespace RCFRP
         }
         static Border Note(string text, bool warning=false)
         {
-            var b=Box(Help(text,warning?Orange:Text),warning?Wash:Paper,12);
-            b.BorderThickness=new Thickness(3,0,0,0);
-            b.BorderBrush=warning?Yellow:Coal;
+            var color=warning?Orange:Text;
+            var b=Box(Columns("a *",Right(Glyph(warning?"alert":"info",color,19),11),Help(text,color)),
+                warning?Wash:Paper,14,null,7);
             return b;
         }
         static FrameworkElement Field(string label,FrameworkElement control,string hint=null)
@@ -182,6 +189,16 @@ namespace RCFRP
         }
 
         static readonly Dictionary<string,string> Icons=new Dictionary<string,string>{
+            {"back","M20,12 H4 M11,5 L4,12 11,19"},
+            {"info","M2,12 A10,10 0 1 1 22,12 A10,10 0 1 1 2,12 M12,11 V17 M12,7 V7.4"},
+            {"alert","M12,3 L22,21 H2 Z M12,10 V14 M12,17 V17.3"},
+            {"edit","M4,15 L16,3 21,8 9,20 3,21 Z M13,6 L18,11"},
+            {"export","M12,16 V2 M6,8 L12,2 18,8 M3,15 V21 H21 V15"},
+            {"server","M3,3 H21 V10 H3 Z M3,14 H21 V21 H3 Z M7,6.5 H8 M7,17.5 H8"},
+            {"monitor","M2,4 H22 V17 H2 Z M12,17 V21 M7,21 H17"},
+            {"link","M9,8 L12,5 C18,-1 26,7 20,13 L17,16 M7,8 L4,11 C-2,17 6,25 12,19 L15,16 M8,16 L16,8"},
+            {"activity","M2,13 H7 L10,4 14,20 17,13 H22"},
+            {"clock","M2,12 A10,10 0 1 1 22,12 A10,10 0 1 1 2,12 M12,6 V12 L16,14"},
             {"account","M8,7 A4,4 0 1 1 16,7 A4,4 0 1 1 8,7 M3,21 C3,12 21,12 21,21 Z"},
             {"admin","M12,2 L21,6 V12 C21,17 17,20 12,22 C7,20 3,17 3,12 V6 Z M8,12 L11,15 L17,9"},
             {"tunnels","M2,6 L2,3 10,3 10,9 2,9 Z M14,15 L22,15 22,21 14,21 Z M13,6 H18 V12 M11,18 H6 V12"},
@@ -203,16 +220,16 @@ namespace RCFRP
         };
         static FrameworkElement Glyph(string name,Brush color,double size=20)
         {
-            var icon = new Path {Data=Geometry.Parse(Icons[name]),Stroke=color,StrokeThickness=2,StrokeLineJoin=PenLineJoin.Round,
+            var icon = new Path {Data=Geometry.Parse(Icons[name]),Stroke=color,StrokeThickness=1.8,StrokeLineJoin=PenLineJoin.Round,
                 StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round};
             var canvas=new Canvas{Width=24,Height=24};
             canvas.Children.Add(icon);
             return new Viewbox {Width=size,Height=size,Child=canvas,VerticalAlignment=VerticalAlignment.Center};
         }
-        static FrameworkElement Brand(double size=36)
+        static FrameworkElement Brand(double size=36,Brush brush=null)
         {
             var mark=new Path { Data=Geometry.Parse("M0,68 L32,0 H106 L95,23 H48 L27,68 Z M38,68 L56,32 H85 L75,52 H66 L58,68 Z"),
-                Fill=Yellow, Stretch=Stretch.Uniform,Width=size, Height=size*0.72 };
+                Fill=brush??Yellow, Stretch=Stretch.Uniform,Width=size, Height=size*0.72 };
             return mark;
         }
 

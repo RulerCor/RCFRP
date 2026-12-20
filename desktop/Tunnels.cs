@@ -8,6 +8,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using Map = System.Collections.Generic.Dictionary<string,object>;
@@ -137,18 +138,48 @@ namespace RCFRP
 
         FrameworkElement Empty(string title,string message,FrameworkElement choices)
         {
-            var body=V(T(title,compact?23:27,Ink,true,true),Below(Help(message),13),Below(choices,24));
+            var copy=Help(message,ColorOf("#E1E8F0"));
+            copy.MaxWidth=435;
+            copy.HorizontalAlignment=HorizontalAlignment.Left;
+            var body=V(T(title,compact?28:35,White,true,true),Below(copy,16),Below(choices,25));
             body.VerticalAlignment=VerticalAlignment.Center;
-            var art=new RelayArt(compact?129:narrow?157:193);
-            var box=Card(Columns("* a",Right(body,15),art),compact?20:33);
-            box.MinHeight=compact?248:300;
-            return box;
+            var art=new RelayArt();
+            if(!introduced&&Motion)
+            {
+                introduced=true;
+                // Clip before the first render, including the frame before Loaded.
+                var reveal=new ScaleTransform(0,1);
+                var mask=new RectangleGeometry{Transform=reveal};
+                art.Clip=mask;
+                art.Loaded+=delegate{
+                    if(!art.IsVisible){art.Clip=null;return;}
+                    mask.Rect=new Rect(0,0,art.ActualWidth,art.ActualHeight);
+                    var sweep=new DoubleAnimation(0,1,TimeSpan.FromMilliseconds(410)){
+                        EasingFunction=new CubicEase{EasingMode=EasingMode.EaseOut}};
+                    sweep.Completed+=delegate{art.Clip=null;};
+                    reveal.BeginAnimation(ScaleTransform.ScaleXProperty,sweep);
+                };
+            }
+            var grid=Columns("11* 10*",Gap(body,compact?24:42,26,0,26),art);
+            grid.MinHeight=shortWindow?215:compact?276:318;
+            return Box(grid,Coal,0,null,14);
+        }
+        FrameworkElement Entry(string icon,string title,string hint,Button action)
+        {
+            var symbol=Box(Glyph(icon,Ink,24),Cool,12,null,10);
+            symbol.VerticalAlignment=VerticalAlignment.Center;
+            return TableRow(Columns("a * a",Right(symbol,18),Right(V(T(title,18,Ink,true),
+                Below(Help(hint),5)),16),action),shortWindow?12:20);
         }
         FrameworkElement Tunnels(StackPanel buttons)
         {
             var saved=Profiles.Where(p=>!p.B("Archived")).ToList();
             if(Nodes.Count==0)buttons.Children.Add(NetworkSettingsButton());
-            else if(saved.Count>0)buttons.Children.Add(PublishButton(Special==null?"Accent":"Button"));
+            else if(saved.Count>0)
+            {
+                buttons.Children.Add(Right(NetworkSettingsButton(),10));
+                buttons.Children.Add(PublishButton(Special==null?"Accent":"Button"));
+            }
             if(saved.Count==0)
             {
                 if(Nodes.Count==0)
@@ -159,22 +190,22 @@ namespace RCFRP
                     string home=OrganizationLabel(Account.S("Name"));
                     var login=home==""&&!UnifiedLogin?Btn("登录 GitHub",()=>Navigate("account"),"Accent","arrow","welcome.github"):
                         RunBtn(HasGitHub?"接入组织":"登录 GitHub",()=>StartLogin(null,!HasGitHub),"Accent","arrow","welcome.github");
-                    var start=Empty(HasGitHub?"已登录 @"+GitHub.S("Login"):archived?"取回网络或导入新文件":"接入你的第一个网络",
-                        UnifiedLogin?"登录后可连接 Hub，客户端会自动识别你的 GitHub 账号。":home!=""?(HasGitHub?"接入时自动识别你的 GitHub 账号。":"登录后可以保存账号，稍后接入组织。")+"\n"+(HasGitHub?"组织   ":"登录服务   ")+home+"   /   "+Account.S("Site"):
-                        "先登录 GitHub 或打开组织邀请。已有独立网络可以直接导入 .rcfrp。",
-                        Flow(login,
-                        Btn("打开组织邀请",Browse,"Button","import","welcome.join"),
-                        archived?Btn("前往存档",()=>Navigate("archive")):Btn("自建网络",OrganizationSetup,"Button",null,"welcome.create")));
-                    var visit=Card(Columns("* a",Right(V(T("访问他人的服务",18,Ink,true),
-                        Below(Help("普通地址直接填进应用。Minecraft 玩家无需安装客户端。仅专用 .rcroute 需要导入。"),7)),13),
-                        Btn("导入访问文件",Browse,"Button","folder","welcome.visit")),22);
-                    return V(start,Below(visit,16));
+                    var start=Empty(HasGitHub?"已登录 @"+GitHub.S("Login"):archived?"重新接入网络":"接入你的第一个网络",
+                        UnifiedLogin?(HasGitHub?"接入组织时会自动识别你已保存的 GitHub 账号。":"登录 GitHub 后，接入组织时会自动识别你的账号。"):home!=""?(HasGitHub?"接入时会自动识别你的 GitHub 账号。":"登录后可保存账号，稍后接入组织。")+"\n"+(HasGitHub?"组织   ":"登录服务   ")+home+"   "+Account.S("Site"):
+                        "登录 GitHub 或打开组织邀请，获取公网入口。",
+                        Flow(login,Btn("打开组织邀请",Browse,"Button","import","welcome.join")));
+                    var create=archived?Entry("archive","取回网络","取回后隧道会保持暂停。",Btn("前往存档",()=>Navigate("archive"))):
+                        Entry("server","使用自己的服务器","已有独立网络可直接导入 .rcfrp 文件。",Btn("自建网络",OrganizationSetup,"Button","add","welcome.create"));
+                    var visit=Entry("link","访问他人的服务","只有 .rcroute 文件需要导入。普通地址直接填入应用，Minecraft 玩家无需安装客户端。",
+                        Btn("导入访问文件",Browse,"Button","folder","welcome.visit"));
+                    return V(start,Below(Box(V(create,visit),White,8,null,10),18));
                 }
                 return V(TunnelNetwork(),Below(Empty("发布你的第一个服务","先选择这台电脑上运行的程序。启用后会返回这里，你可以查看状态、暂停隧道或复制访问地址。",
                     Flow(PublishButton())),14));
             }
             var list=new StackPanel();
             var detail=new Border();
+            bool stacked=narrow;
             var metrics=Metrics();
             int fixedBindings=live.Count;
             Action fill=null;
@@ -188,23 +219,28 @@ namespace RCFRP
                 {
                     var entry=row;
                     list.Children.Add(Gap(TunnelRow(entry,delegate{
+                        if(selected==entry.S("ID")){
+                            if(stacked)detail.BringIntoView(new Rect(0,0,1,180));
+                            return;
+                        }
                         selected=entry.S("ID");fill();
+                        Slide(detail,8,130);
                         var again=Find<Button>(list,"select."+selected);
                         if(again!=null)again.Focus();
-                        if(narrow)detail.BringIntoView();
-                    }),0,0,0,9));
+                        if(stacked)detail.BringIntoView(new Rect(0,0,1,180));
+                    }),0,0,0,2));
                 }
                 if(shown.Count==0)list.Children.Add(Card(Help("没有找到匹配的隧道。可以搜索名称、协议、地址或端口。")));
                 bool multi=shown.Count>0&&Selected.B("Enabled")&&Selected.Values("Edges").Length>1;
-                bool chartInDetails=multi&&(narrow||shown.Count>3);
+                bool chartInDetails=multi&&(stacked||shown.Count>3);
                 if(multi&&!chartInDetails)list.Children.Add(Distribution(Selected));
                 detail.Child=shown.Count==0?null:chartInDetails?V(Details(Selected),Distribution(Selected)):Details(Selected);
             };
             var finder=WithHint(Search("搜索名称、地址或端口",filter,term=>{filter=term;fill();}),"搜索名称、地址或端口");
             fill();
-            var left=V(finder,Below(list,12));
-            var layout=narrow?(FrameworkElement)V(left,Below(detail,6)):Columns("11* 10*",Right(left,16),detail);
-            return V(Nodes.Count==0?null:TunnelNetwork(),Below(metrics,Nodes.Count==0?0:14),Below(layout,18));
+            var left=V(finder,Below(list,10));
+            var layout=stacked?(FrameworkElement)V(left,Below(detail,6)):Columns(compact?"46* 54*":"43* 57*",Right(left,compact?12:20),detail);
+            return V(metrics,Below(layout,18));
         }
 
         Button PublishButton(string style="Accent")
@@ -215,17 +251,24 @@ namespace RCFRP
         {
             return Btn("接入与中继",()=>Navigate("network"),"Button","network","tunnels.network");
         }
-        FrameworkElement TunnelNetwork()
+        string NetworkName()
         {
+            if(Nodes.Count==0)return "本机访问";
             var groups=Nodes.GroupBy(n=>n.S("group")).ToList();
             var first=Nodes[0];
             string name=groups.Count>1?groups.Count+" 个网络":OrganizationLabel(first.S("org"));
-            if(name=="")name=first.B("managed")?"组织网络":"独立网络";
-            int relays=Nodes.Select(n=>n.S("edge")).Distinct().Count();
-            var label=T(name+"   ·   "+relays+" 台中继",15,Ink,true);
+            return name!=""?name:first.B("managed")?"组织网络":"独立网络";
+        }
+        FrameworkElement NetworkTitle()
+        {
+            var label=T(NetworkName(),17,White,true);
             label.ToolTip=label.Text;
-            var info=Columns("a *",Right(Help("当前网络"),10),label);
-            return Card(Columns("* a",Right(info,10),NetworkSettingsButton()),11);
+            int relays=Nodes.Select(n=>n.S("edge")).Distinct().Count();
+            return V(label,Below(T(relays>0?relays+" 台中继":"未接入中继",15,White),6));
+        }
+        FrameworkElement TunnelNetwork()
+        {
+            return Columns("* a",Right(T(NetworkName(),18,Ink,true)),NetworkSettingsButton());
         }
 
         FrameworkElement Metrics()
@@ -251,13 +294,16 @@ namespace RCFRP
                 foreach(double rate in samples)pts.Add(new Point(128.0*(48-samples.Count+j++)/47,42-39*rate/peak));
                 line.Points=pts;
             });
-            var stats=Columns("10* 10* 9* 12* a",V(T("已启用",15,White),Below(H(count,Gap(total,7,6)),4)),
+            var network=Box(NetworkTitle(),null,0,DarkLine);
+            network.BorderThickness=new Thickness(0,0,1,0);
+            network.Padding=new Thickness(0,3,10,3);
+            var stats=Columns("13* 9* 10* 9* 12* a",Right(network,compact?14:28),V(T("启用隧道",15,White),Below(H(count,Gap(total,7,6)),4)),
                 V(T("已注册入口",15,White),Below(H(up,Gap(sites,7,6)),4)),
                 V(T(Nodes.Count>0?"发布会话":"访问会话",15,White),Below(sessions,4)),
                 V(T("发布下行",15,White),Below(H(speed,Gap(Tech("Mbps",15,White,false),6,6)),4)),
-                narrow?null:chart);
-            var panel=Box(stats,Coal,0,null,4);
-            panel.Padding=new Thickness(compact?16:24,15,compact?16:24,14);
+                compact?null:chart);
+            var panel=Box(stats,Coal,0,null,10);
+            panel.Padding=new Thickness(compact?16:24,shortWindow?9:15,compact?16:24,shortWindow?9:14);
             return panel;
         }
         FrameworkElement TunnelRow(Map p,Action pick)
@@ -269,34 +315,44 @@ namespace RCFRP
             name.ToolTip=p.S("Name");
             var mode=T(Mode(p),14,Text,true);
             var select=Btn(p.S("Name"),pick,"Quiet",null,"select."+p.S("ID"));
-            select.Padding=new Thickness(12,10,6,10);
+            select.Padding=new Thickness(14,11,5,11);
+            AutomationProperties.SetItemStatus(select,(selectedNow?"当前隧道，":"")+state+"，"+Mode(p)+"，"+Target(p));
             select.HorizontalContentAlignment=HorizontalAlignment.Stretch;
             var dest=Mono(Target(p),15,Text);
             select.Content=V(Columns("* a",Right(name,5),Flag(state,color)),
-                Below(Columns("a *",Right(mode,11),dest),7));
+                Below(Columns("a *",Right(mode,compact?6:11),dest),7));
             var toggle=RunBtn(on?"暂停":"启用",async ()=>{await SaveChange(on?"stop":"start",new Map{{"ID",p.S("ID")}});},
                 "Quiet",null,"toggle."+p.S("ID"));
             toggle.ToolTip=(on?"暂停":"启用")+"「"+p.S("Name")+"」";
             AutomationProperties.SetName(toggle,toggle.ToolTip.ToString());
-            var dot=Dot(on?Coal:White,18);
+            var dot=Dot(White,18);
             dot.HorizontalAlignment=on?HorizontalAlignment.Right:HorizontalAlignment.Left;
-            var track=Box(dot,on?Yellow:ColorOf("#586569"),3,null,15);
+            var track=Box(dot,on?Green:ColorOf("#728090"),3,null,15);
             track.Width=46;track.Height=24;
             toggle.Content=track;
             toggle.Padding=new Thickness(6,10,6,10);
-            var indicator=new Border{Width=5,Background=selectedNow?Yellow:Brushes.Transparent};
-            var row=Box(Columns("a * a",indicator,select,Right(toggle,7)),selectedNow?ColorOf("#FFFDF3"):White,
-                0,selectedNow?Coal:Line,4);
+            var indicator=new Border{Width=4,Margin=new Thickness(0,10,0,10),Background=selectedNow?Ink:Brushes.Transparent};
+            var row=Box(Columns("a * a",indicator,select,Right(toggle,7)),selectedNow?Wash:White,
+                0,null,7);
             row.ToolTip=selectedNow?null:"选择以查看入口、访问地址和更多操作";
             return row;
         }
 
+        static TextBlock Address(string value)
+        {
+            var line=Mono(value);
+            line.TextWrapping=TextWrapping.Wrap;
+            line.TextTrimming=TextTrimming.None;
+            return line;
+        }
         Button CopyButton(string value,string label="复制",string style="Button")
         {
             Button b=null;
             b=Btn(label,()=>CopyText(value,b),style,null,"copy."+value);
             b.Padding=new Thickness(10,4,10,4);
-            b.MinHeight=32;
+            b.MinHeight=36;
+            b.MinWidth=label.Length>3?88:74;
+            AutomationProperties.SetName(b,label+" "+value);
             b.ToolTip="复制  "+value;
             return b;
         }
@@ -304,22 +360,28 @@ namespace RCFRP
         {
             var detail=new StackPanel();
             bool enabled=p.B("Enabled"),visitor=Visitor(p),shared=p.S("Mode")=="balanced",game=p.S("Mode")=="auto";
-            var header=T(p.S("Name"),20,Ink,true,true);
+            var header=T(p.S("Name"),22,Ink,true,true);
             bool special=IsSpecial(p);
             var primary=special?RunBtn(enabled?"暂停":"一键启用",async delegate{
                 await SaveChange(enabled?"stop":"start",new Map{{"ID",p.S("ID")}});
-            },enabled?"Button":"Accent","bolt","special.toggle"):Btn("编辑",()=>Edit(p),"Button",null,"edit");
+            },enabled?"Button":"Accent","bolt","special.toggle"):Btn("编辑",()=>Edit(p),"Button","edit","edit");
             detail.Children.Add(Columns("* a",Right(header,6),primary));
-            detail.Children.Add(Below(Help(Mode(p)+"   /   "+(visitor?"本机访问":"转发到")+" "+Target(p)),9));
+            if(narrow)detail.Children.Add(Below(Btn("返回列表",()=>{
+                var row=Find<Button>(layer,"select."+selected);
+                if(row!=null){row.Focus();row.BringIntoView();}
+            },"Quiet","back","list.back"),5));
             if(!visitor)
             {
                 var local=Local(p);
-                detail.Children.Add(Below(Flag(local==true?"本机端口正在监听":local==false?"本机服务尚未启动":"目标需自行确认",
-                    local==true?Green:local==false?Orange:Text),9));
-                detail.Children.Add(Below(Help("允许来源   "+Allow(p)),7));
-                if(p.S("Proxy")!="")detail.Children.Add(Below(Help("PROXY protocol "+p.S("Proxy")),6));
+                var state=Flag(local==true?"本机正在监听":local==false?"本机端口未监听":"需确认目标",
+                    local==true?Green:local==false?Orange:Text);
+                detail.Children.Add(Below(Columns("a * a",Right(Glyph("monitor",Text,18)),Right(Address(Target(p)),8),state),10));
+                string sources=Allow(p);
+                detail.Children.Add(Below(Help((sources=="所有来源"?"允许所有来源":"允许来源   "+sources)+
+                    (p.S("Proxy")==""?"":"    PROXY protocol "+p.S("Proxy"))),6));
             }
-            detail.Children.Add(Gap(Rule(),0,16,0,15));
+            else detail.Children.Add(Below(T(Mode(p),15,Text),6));
+            detail.Children.Add(Gap(Rule(),0,14,0,14));
             var entries=p.Values("Edges");
             if(visitor)
             {
@@ -332,8 +394,8 @@ namespace RCFRP
             else
             {
                 bool available=Active(p).Count>0;
-                detail.Children.Add(T(game?"发给玩家的服务器地址":shared?"客户端均衡入口":"访问地址",16,Ink,true));
-                if(!enabled)detail.Children.Add(Below(Help(special?"已保留专属入口。请在开服电脑上启用，旧客户端需先退出。":"隧道已暂停，打开右侧开关即可启用。"),8));
+                detail.Children.Add(T(game?"发给玩家的服务器地址":shared?"客户端均衡入口":!Web(p)?"公网入口":"访问地址",16,Ink,true));
+                if(!enabled)detail.Children.Add(Below(Help(special?"已保留专属入口。请在开服电脑上启用，旧客户端需先退出。":"隧道已暂停，可在列表中启用。"),8));
                 else if(!HasIdentity(p))detail.Children.Add(Below(Note("本机发布证书不可用，请从备份恢复证书目录。",true)));
                 else if(!available)detail.Children.Add(Below(Note("正在申请入口。若持续失败，请检查中继是否启动、端口授权或其他客户端占用。",true)));
                 if(game)
@@ -342,12 +404,14 @@ namespace RCFRP
                     {
                         var first=Active(p).First();
                         string address=first.S("player");
-                        detail.Children.Add(Below(Box(V(T(address,17,Ink,true,true),
-                            Below(CopyButton(address,"复制玩家地址","Accent"),10)),Paper,14),10));
+                        var player=T(address,17,Ink,true,true);
+                        var copyPlayer=CopyButton(address,"复制玩家地址","Accent");
+                        detail.Children.Add(Below(Box(compact?(FrameworkElement)V(player,Below(copyPlayer,9)):
+                            Columns("* a",Right(player),copyPlayer),Paper,12,null,7),10));
                         if(entries.Length>0&&Endpoint(first)!=entries[0])
                             detail.Children.Add(Below(Note("首入口离线。这里显示的是备用地址，之前发出的地址暂时无法自动切换。",true),9));
                     }
-                    detail.Children.Add(Below(Help("多人游戏中添加这一个地址即可。玩家无需安装 RCFRP。域名依赖 sslip.io。"),9));
+                    detail.Children.Add(Below(Help("玩家在多人游戏中添加地址即可，无需安装 RCFRP。域名依赖 sslip.io。"),9));
                     detail.Children.Add(Below(Help(!enabled&&special?"首次使用请检查服务端是否允许转移。已开启即可直接启用。":
                         Active(p).Count>1?"登录时自动分配入口。请确认 accepts-transfers=true 并在修改后重启游戏服。":"当前无法分流。至少需要两个已注册的入口。",
                         Active(p).Count>1||!enabled?Text:Orange),8));
@@ -359,7 +423,7 @@ namespace RCFRP
                 if(enabled&&Web(p)&&available)
                 {
                     foreach(string url in Active(p).Select(n=>Public(n,p)).Distinct())
-                        detail.Children.Add(Below(Columns("* a",Right(Mono(url),7),CopyButton(url)),9));
+                        detail.Children.Add(Below(Columns("* a",Right(Address(url),7),CopyButton(url)),9));
                 }
             }
             if(!visitor&&enabled&&HasIdentity(p)&&entries.Length<=64&&(shared||p.S("Mode")=="tcp"||UDP(p)))
@@ -369,7 +433,7 @@ namespace RCFRP
                 string key=k;
                 Map n=Node(key);
                 bool ready=enabled&&Ready(n,p);
-                var stats=T("",14,Text);
+                var stats=T("",15,Text,false,true);
                 Action draw=delegate
                 {
                     if(visitor)
@@ -383,7 +447,7 @@ namespace RCFRP
                     else
                     {
                         var now=Node(key);
-                        string title=String.Equals(now.S("org"),"RCFRP OFFICIAL",StringComparison.OrdinalIgnoreCase)?"":now.S("org");
+                        string title=Nodes.Select(v=>v.S("group")).Distinct().Skip(1).Any()?OrganizationLabel(now.S("org")):"";
                         stats.Foreground=ready?Green:n==null?Red:Text;
                         stats.Text=(ready?"已注册   "+now.N(UDP(p)?"udpSessions":"sessions")+" 会话   "+Rate(now.D(UDP(p)?"udpMbps":"Mbps"))+" Mbps":
                             !enabled?"暂停":n==null?"入口不可用":now.S(UDP(p)?"udpPhase":"phase")=="error"?"注册失败":"注册中")+
@@ -403,15 +467,15 @@ namespace RCFRP
                     dns.ToolTip=free+"  ·  sslip.io 临时解析，依赖第三方 DNS。";
                     buttons=H(Right(dns,6),copy);
                 }
-                detail.Children.Add(Below(Columns("* a",Right(Mono(label),5),buttons),14));
-                detail.Children.Add(Below(stats,5));
+                var addressLine=Address(label);
+                detail.Children.Add(Below(Columns("* a",Right(V(addressLine,Below(stats,4)),10),buttons),13));
             }
             detail.Children.Add(Gap(Rule(),0,17,0,10));
             if(special)detail.Children.Add(Help("专属隧道随账号接入，仅在当前设备启用。暂停后入口仍为你保留。"));
-            else detail.Children.Add(Flow(visitor?null:Btn("导出配置",()=>Export(p),"Quiet",null,"export"),
+            else detail.Children.Add(Flow(visitor?null:Btn("导出配置",()=>Export(p),"Quiet","export","export"),
                 Btn("归档",()=>Confirm("归档隧道","「"+p.S("Name")+"」将暂停接受新连接。配置移入存档，可随时取回。","归档",
                     async ()=>{await SaveChange("archive",new Map{{"ID",p.S("ID")}});}),"Quiet","archive","archive")));
-            var frame=Card(detail,narrow?18:20);
+            var frame=Card(detail,compact?14:20);
             frame.VerticalAlignment=VerticalAlignment.Top;
             return frame;
         }

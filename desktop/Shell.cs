@@ -51,7 +51,25 @@ namespace RCFRP
         List<Map> Nodes {get{return data.Rows("nodes");}}
         Map Update {get{return data.Obj("update");}}
         Map Selected {get{return Profiles.FirstOrDefault(p=>p.S("ID")==selected);}}
-        double Pad {get{return compact?18:28;}}
+        double Pad {get{return compact?18:32;}}
+        string lastPage;
+        bool introduced;
+        readonly Dictionary<string,double> offsets=new Dictionary<string,double>();
+        readonly TextBlock coreStatus=T("",14,Text,true);
+        readonly System.Windows.Shapes.Ellipse coreLamp=Dot(Green);
+        static bool Motion {get{return SystemParameters.ClientAreaAnimation&&!SystemParameters.HighContrast;}}
+        static void Slide(FrameworkElement element,double distance,int duration,bool horizontal=true)
+        {
+            if(!Motion||distance==0)return;
+            var slide=new TranslateTransform(horizontal?distance:0,horizontal?0:distance);
+            element.RenderTransform=slide;
+            var ease=new DoubleAnimation(distance,0,TimeSpan.FromMilliseconds(duration)){
+                EasingFunction=new CubicEase{EasingMode=EasingMode.EaseOut}};
+            ease.Completed+=delegate{
+                if(element.RenderTransform==slide)element.ClearValue(RenderTransformProperty);
+            };
+            slide.BeginAnimation(horizontal?TranslateTransform.XProperty:TranslateTransform.YProperty,ease);
+        }
         internal Shell(ICore channel)
         {
             core=channel;
@@ -64,6 +82,9 @@ namespace RCFRP
             MinWidth=Math.Min(820,Math.Max(720,work.Width-16));
             MinHeight=Math.Min(550,Math.Max(450,work.Height-16));
             WindowStartupLocation=WindowStartupLocation.CenterScreen;
+            surface.MaxWidth=1490;
+            menu.MaxWidth=1490;
+            strip.MaxWidth=1490;
             FontFamily=UI;
             FontSize=15;
             Background=Paper;
@@ -72,20 +93,23 @@ namespace RCFRP
             UseLayoutRounding=true;
             SnapsToDevicePixels=true;
             TextOptions.SetTextFormattingMode(this,TextFormattingMode.Display);
-            menu.Background=Coal;
+            menu.Background=White;
+            menu.BorderBrush=Line;
+            menu.BorderThickness=new Thickness(0,0,0,1);
             strip.Background=White;
             strip.BorderBrush=Line;
             strip.BorderThickness=new Thickness(0,1,0,0);
-            strip.Padding=new Thickness(20,10,20,10);
-            strip.Child=Columns("* a",Right(feedback,10),footerAction);
+            strip.Padding=new Thickness(20,8,20,8);
+            strip.Child=Columns("a * a",Right(H(Right(coreLamp,8),coreStatus),22),Right(feedback,10),
+                H(Right(footerAction,22),Tech("v"+Program.Version,15,Text,false)));
             AutomationProperties.SetLiveSetting(feedback,AutomationLiveSetting.Polite);
-            var main=Dock(surface,null,strip);
-            layer.Children.Add(Columns("a *",menu,main));
+            var main=Dock(surface,null,Box(strip,White));
+            layer.Children.Add(Dock(main,Box(menu,White)));
             window.Children.Add(layer);
             Content=window;
             SizeChanged+=delegate
             {
-                bool a=ActualWidth<1040, b=ActualWidth<955, c=ActualHeight<710;
+                bool a=ActualWidth<800, b=ActualWidth<1080, c=ActualHeight<710;
                 if(narrow!=a || compact!=b || shortWindow!=c)
                 {
                     narrow=a;compact=b;shortWindow=c;
@@ -129,7 +153,12 @@ namespace RCFRP
             bool ctrl=(Keyboard.Modifiers&ModifierKeys.Control)!=0;
             if(InDialog)
             {
-                if(e.Key==Key.Escape){CloseDialog();e.Handled=true;}
+                if(e.Key==Key.Escape){
+                    var open=Keyboard.FocusedElement as ComboBox;
+                    if(open!=null&&open.IsDropDownOpen)open.IsDropDownOpen=false;
+                    else CloseDialog();
+                    e.Handled=true;
+                }
                 else if(e.Key==Key.Enter&&ctrl&&defaultButton!=null&&defaultButton.IsEnabled)
                 {defaultButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));e.Handled=true;}
                 return;
@@ -186,7 +215,11 @@ namespace RCFRP
         {
             if(busy)return;
             busy=true;
-            if(source!=null){source.IsEnabled=false;source.Cursor=Cursors.Wait;}
+            if(source!=null){
+                source.IsEnabled=false;
+                source.Cursor=Cursors.Wait;
+                AutomationProperties.SetItemStatus(source,"正在处理");
+            }
             if(errorText!=null){errorText.Text="";errorText.Visibility=Visibility.Collapsed;}
             Mouse.OverrideCursor=Cursors.AppStarting;
             long before=feedbackEnd;
@@ -195,7 +228,7 @@ namespace RCFRP
             finally
             {
                 Mouse.OverrideCursor=null;
-                if(source!=null){source.IsEnabled=true;source.ClearValue(Button.CursorProperty);}
+                if(source!=null){source.IsEnabled=true;source.ClearValue(Button.CursorProperty);source.ClearValue(AutomationProperties.ItemStatusProperty);}
                 busy=false;
                 if(before==feedbackEnd&&!failed&&feedbackEnd<clock.ElapsedMilliseconds)Idle();
                 if(imports.Count!=0&&!InDialog&&data!=null)
@@ -221,7 +254,7 @@ namespace RCFRP
             feedback.Foreground=Text;
             feedback.Text="关闭窗口后，隧道继续在托盘运行";
             feedback.ToolTip="Ctrl + N 新建隧道    Ctrl + O 导入文件    Ctrl + F 搜索    F5 刷新";
-            footerAction.Text=data==null?"正在连接":Revision>0?"配置版本  "+Revision:"";
+            footerAction.Text=data!=null&&Revision>0?"配置版本  "+Revision:"";
         }
         void Notify(string message,bool warning=false)
         {
@@ -235,42 +268,50 @@ namespace RCFRP
 
         static readonly string[] Sections={"tunnels","archive","events","settings","account","admin"};
         static readonly string[] SectionTitles={"隧道","存档与历史","运行记录","设置与更新","账号与用量","组织管理"};
+        static readonly string[] Tabs={"隧道","存档","记录","设置","账号","组织"};
+        Border navMarker;
         void Navigation()
         {
-            var nav=new StackPanel();
-            menu.Width=compact?166:196;
-            var word=H(Right(Brand(compact?30:35),9),Tech("RCFRP",compact?25:29,White,true));
-            nav.Children.Add(Gap(word,compact?16:21,shortWindow?17:29,0,shortWindow?15:28));
-            nav.Children.Add(Gap(Rule(DarkLine),16,0,16,shortWindow?9:18));
+            coreStatus.Text=data==null||failed?"等待核心":"核心运行中";
+            coreLamp.Fill=data==null||failed?Orange:Green;
+            var word=H(Right(Brand(compact?25:32,Ink),7),Tech("RCFRP",compact?22:26,Ink));
+            var nav=H();
+            double previous=navMarker!=null&&navMarker.IsLoaded?navMarker.TranslatePoint(new Point(),menu).X:Double.NaN;
+            navMarker=null;
             for(int i=0;i<Sections.Length;i++)
             {
                 string key=Sections[i],label=SectionTitles[i];
                 if(key=="admin"&&!Account.B("Admin"))continue;
                 bool current=page==key||key=="tunnels"&&InTunnelSubview;
-                Brush color=current?Ink:White;
+                Brush color=current?Ink:Text;
                 var b=Btn(label,()=>Navigate(key),"Nav",null,"nav."+key);
                 b.ToolTip=label+"    Ctrl + "+(i+1);
-                if(compact||shortWindow)b.Padding=new Thickness(compact?8:13,5,compact?6:13,5);
-                if(shortWindow)b.MinHeight=39;
-                if(current){b.Background=Yellow;b.Foreground=Ink;b.BorderBrush=Yellow;}
-                var text=T(label,compact?15:16,color,current);
+                AutomationProperties.SetItemStatus(b,current?"当前页":"");
+                b.Padding=new Thickness(compact?8:13,6,compact?8:13,6);
+                var text=T(compact?Tabs[i]:label,15,color,current);
                 var marker=Update.S("Phase");
                 bool available=key=="settings"&&(marker=="waiting"||marker=="available"||marker=="ready");
-                b.Content=Columns("a * a",Right(Glyph(key,color,compact?18:20),compact?9:13),text,
-                    available?Dot(current?Coal:Yellow):null);
-                nav.Children.Add(Gap(b,compact?7:11,0,compact?7:11,shortWindow?2:4));
-                if(key=="tunnels")nav.Children.Add(Gap(Rule(DarkLine),16,shortWindow?6:11,16,shortWindow?7:14));
+                b.Content=H(Right(Glyph(key,color,18),compact?5:8),text,available?Gap(Dot(Orange),5):null);
+                var tab=new Grid{Height=shortWindow?54:66};
+                tab.Children.Add(b);
+                if(current)
+                {
+                    navMarker=new Border{Height=4,Background=Yellow,VerticalAlignment=VerticalAlignment.Bottom,
+                        IsHitTestVisible=false,Margin=new Thickness(compact?6:10,0,compact?6:10,0)};
+                    tab.Children.Add(navMarker);
+                }
+                nav.Children.Add(tab);
             }
-            var open=Btn("导入文件",Browse,"Nav","import","import");
-            open.BorderBrush=ColorOf("#70797A");
-            if(shortWindow)open.MinHeight=39;
-            open.HorizontalContentAlignment=HorizontalAlignment.Center;
+            var open=Btn("导入文件",Browse,"Button","import","import");
             open.ToolTip="导入组织接入、访问文件或隧道配置    Ctrl + O";
-            var version=Tech("v"+Program.Version,16,White);
-            var footer=V(open,compact?(FrameworkElement)Gap(versionClone(),2,12,0,0):Gap(Columns("* a",version,Flag(data==null||failed?"等待":"运行中",data==null||failed?Yellow:ColorOf("#7EE4BE"))),1,17,0,0));
-            menu.Child=Dock(Scroll(nav),null,Gap(footer,compact?10:15,10,compact?10:15,20));
+            if(compact){open.Content=Glyph("import",Ink,19);open.Width=42;open.Padding=new Thickness(0);}
+            menu.Child=Gap(Columns("a * a",Right(word,compact?14:36),nav,open),Pad,0,Pad);
+            var mark=navMarker;
+            if(!Double.IsNaN(previous)&&mark!=null&&Motion)
+                mark.Loaded+=delegate{
+                    if(mark==navMarker)Slide(mark,previous-mark.TranslatePoint(new Point(),menu).X,185);
+                };
         }
-        TextBlock versionClone(){return Tech("RCFRP   v"+Program.Version,15,White);}
         string Stamp()
         {
             var phases=Nodes.Select(n=>Endpoint(n)+n.S("phase")+n.S("udpPhase")+n.B("ready")+n.B("udpReady"));
@@ -372,7 +413,11 @@ namespace RCFRP
         void Draw(bool retain)
         {
             if(data==null)return;
-            double offset=retain&&scroller!=null?scroller.VerticalOffset:0;
+            bool changing=lastPage!=page;
+            if(lastPage!=null&&scroller!=null)offsets[lastPage]=scroller.VerticalOffset;
+            double offset;
+            if(!offsets.TryGetValue(page,out offset)||(!retain&&!changing))offset=0;
+            lastPage=page;
             var old=Keyboard.FocusedElement as FrameworkElement;
             string focus=old==null||InDialog||!retain?"":AutomationProperties.GetAutomationId(old);
             int caret=old is TextBox?((TextBox)old).CaretIndex:0;
@@ -394,21 +439,25 @@ namespace RCFRP
                 case "admin":body=AdminPage(actions);break;
                 default:body=Tunnels(actions);break;
             }
-            var bar=new Border { Width=5, Height=26, Background=Yellow, VerticalAlignment=VerticalAlignment.Center };
-            var heading=Columns("* a",H(Right(bar,12),T(title,compact?25:28,Ink,true)),actions);
-            var back=InTunnelSubview?Btn("返回隧道",BackToTunnels,"Quiet",null,"tunnels.back"):null;
+            var back=InTunnelSubview?Btn("返回隧道",BackToTunnels,"Button",null,"tunnels.back"):null;
             if(back!=null)
             {
-                back.HorizontalAlignment=HorizontalAlignment.Left;
+                back.Content=Glyph("back",Ink,20);
                 back.ToolTip="返回隧道    Esc";
+                back.Width=40;back.Padding=new Thickness(0);
             }
-            var header=back==null?(FrameworkElement)heading:V(Below(back,0),Below(heading,8));
+            var name=T(page=="tunnels"?"我的隧道":title,compact?24:28,Ink,true);
+            var header=Columns("* a",H(back==null?null:Right(back,15),name),actions);
+            strip.Padding=new Thickness(Pad,8,Pad,8);
             scroller=Scroll(Gap(Box(body),Pad,0,Pad,Pad));
-            surface.Child=Dock(scroller,Gap(header,Pad,back!=null?8:compact?19:25,Pad,20));
+            surface.Child=Dock(scroller,Gap(header,Pad,shortWindow?13:22,Pad,shortWindow?13:19));
             if(offset>0)scroller.ScrollToVerticalOffset(offset);
+            if(changing&&old is Button&&(AutomationProperties.GetAutomationId(old)??"").StartsWith("nav.",StringComparison.Ordinal))
+                focus="nav."+(InTunnelSubview?"tunnels":page);
             foreach(var repaint in live.ToArray())repaint();
-            if(focus!="")Dispatcher.BeginInvoke(DispatcherPriority.Loaded,new Action(()=>{
-                if(InDialog)return;
+            var currentView=scroller;
+            if(!String.IsNullOrEmpty(focus))Dispatcher.BeginInvoke(DispatcherPriority.Loaded,new Action(()=>{
+                if(InDialog||currentView!=scroller)return;
                 var element=Find<FrameworkElement>(layer,focus);
                 if(element!=null&&element.Focus()&&element is TextBox)
                     ((TextBox)element).CaretIndex=Math.Min(caret,((TextBox)element).Text.Length);
@@ -416,7 +465,7 @@ namespace RCFRP
         }
 
         void Dialog(string title,FrameworkElement contents,string submit,Func<Task> commit,
-            string alternative=null,Func<Task> secondary=null,FrameworkElement first=null)
+            string alternative=null,Func<Task> secondary=null,FrameworkElement first=null,bool decision=false)
         {
             refreshEditor=null;
             if(modal==null)
@@ -425,11 +474,11 @@ namespace RCFRP
                 editVersion=Revision;
             }
             else window.Children.RemoveAt(1);
-            var overlay=new Grid{Background=ColorOf("#8513191A")};
+            var overlay=new Grid{Background=ColorOf("#79111926")};
             var close=Btn("关闭",CloseDialog,"Quiet",null,"dialog.close");
             close.Content=Glyph("close",Ink,22);
             close.ToolTip="关闭    Esc";
-            var heading=Box(Columns("* a",T(title,23,Ink,true),close),White,0);
+            var heading=Box(Columns("* a",T(title,24,Ink,true,true),close));
             heading.Padding=new Thickness(26,16,18,14);
             var inputs=Scroll(Gap(contents,26,18,26,18));
             errorText=Identify(Help("",Red),"dialog.error");
@@ -447,23 +496,33 @@ namespace RCFRP
             }
             buttons.HorizontalAlignment=HorizontalAlignment.Right;
             var foot=V(Rule(),Gap(errorText,26,12,24,0),Gap(buttons,26,15,26,18));
-            var frame=Box(Dock(inputs,V(heading,Rule()),foot),White,0,Coal,4);
-            frame.Width=620;
-            frame.HorizontalAlignment=HorizontalAlignment.Right;
+            var frame=Box(Dock(inputs,V(heading,Rule()),foot),White,0,null,14);
+            frame.Margin=new Thickness(shortWindow?10:18);
+            frame.Width=decision?490:638;
+            frame.HorizontalAlignment=decision?HorizontalAlignment.Center:HorizontalAlignment.Right;
+            if(decision)frame.VerticalAlignment=VerticalAlignment.Center;
             frame.MaxWidth=Math.Max(380,ActualWidth-50);
             modal=frame;
+            AutomationProperties.SetName(frame,title);
+            if(commit==null||decision)overlay.MouseLeftButtonDown+=delegate(object sender,MouseButtonEventArgs e){
+                if(!busy&&e.OriginalSource==overlay){CloseDialog();e.Handled=true;}
+            };
             KeyboardNavigation.SetTabNavigation(frame,KeyboardNavigationMode.Cycle);
             KeyboardNavigation.SetControlTabNavigation(frame,KeyboardNavigationMode.Cycle);
             overlay.Children.Add(frame);
             layer.IsHitTestVisible=false;
             window.Children.Add(overlay);
             StateChangedInShell();
-            if(SystemParameters.ClientAreaAnimation&&!SystemParameters.HighContrast)
+            Slide(frame,decision?9:38,decision?140:210,!decision);
+            if(Motion)
             {
-                var slide=new TranslateTransform();
-                frame.RenderTransform=slide;
-                slide.BeginAnimation(TranslateTransform.XProperty,new DoubleAnimation(26,0,TimeSpan.FromMilliseconds(150)){
-                    EasingFunction=new QuadraticEase { EasingMode=EasingMode.EaseOut },FillBehavior=FillBehavior.Stop});
+                overlay.Opacity=.65;
+                var fade=new DoubleAnimation(.65,1,TimeSpan.FromMilliseconds(115));
+                fade.Completed+=delegate{
+                    overlay.Opacity=1;
+                    overlay.BeginAnimation(OpacityProperty,null);
+                };
+                overlay.BeginAnimation(OpacityProperty,fade);
             }
             Dispatcher.BeginInvoke(DispatcherPriority.Input,new Action(()=>{
                 if(modal==frame)
@@ -483,13 +542,21 @@ namespace RCFRP
             errorText=null;
             layer.IsHitTestVisible=true;
             StateChangedInShell();
-            if(restoreFocus!=null)Keyboard.Focus(restoreFocus);
+            var origin=restoreFocus as FrameworkElement;
+            if(origin!=null&&(!origin.IsVisible||!origin.IsLoaded))
+            {
+                string id=AutomationProperties.GetAutomationId(origin);
+                origin=String.IsNullOrEmpty(id)?null:Find<FrameworkElement>(layer,id);
+                if(origin==null)origin=Find<Button>(layer,"nav."+(InTunnelSubview?"tunnels":page));
+            }
+            if(origin!=null)origin.Focus();
             restoreFocus=null;
             ScheduleImport();
         }
-        void Confirm(string title,string detail,string action,Func<Task> next)
+        void Confirm(string title,string detail,string action,Func<Task> next,bool destructive=false)
         {
-            Dialog(title,Note(detail,true),action,next);
+            Dialog(title,Note(detail,true),action,next,decision:true);
+            if(destructive)defaultButton.Style=(Style)FindResource("Danger");
         }
         async Task<bool> SaveChange(string action,Map item,Map detected=null,int restore=0)
         {

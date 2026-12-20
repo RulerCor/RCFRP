@@ -5,71 +5,99 @@ using System.Windows.Media;
 
 namespace RCFRP
 {
-    // Vector artwork in device-independent coordinates. It has no interactive
-    // hit targets or mock traffic labels and stays crisp on high-DPI displays.
+    // A cutaway through the relay. Each plate is sheared in its own plane.
+    // Draw the cable again inside each aperture to keep occlusion continuous.
     internal sealed class RelayArt : FrameworkElement
     {
-        static readonly Brush Black=Shell.ColorOf("#181F22"), Grey=Shell.ColorOf("#586468"),
-            Edge=Shell.ColorOf("#A1ADAE"), Fog=Shell.ColorOf("#D4DBD8"), Gold=Shell.ColorOf("#FFDA24"),
-            Steel=Shell.ColorOf("#293437"), Plate=Shell.ColorOf("#F4F6F3"), Wire=Shell.ColorOf("#BCC5C3");
-        internal RelayArt(double height)
+        static readonly Brush Gold=Ramp("#FFF298","#FFCE17","#F6AB0A"),
+            Face=Ramp("#B7C4D2","#546175","#283241"),
+            Side=Ramp("#596576","#273141","#10151D"),
+            YellowSide=Ramp("#FFDE57","#CB8002","#8C530A");
+        static LinearGradientBrush Ramp(string a,string b,string c)
         {
-            Height=height;Width=height*1.56;
+            var brush=new LinearGradientBrush{StartPoint=new Point(.2,0),EndPoint=new Point(.75,1)};
+            brush.GradientStops.Add(new GradientStop(((SolidColorBrush)Shell.ColorOf(a)).Color,0));
+            brush.GradientStops.Add(new GradientStop(((SolidColorBrush)Shell.ColorOf(b)).Color,.55));
+            brush.GradientStops.Add(new GradientStop(((SolidColorBrush)Shell.ColorOf(c)).Color,1));
+            brush.Freeze();
+            return brush;
+        }
+        internal RelayArt()
+        {
+            ClipToBounds=true;
             IsHitTestVisible=false;
             SnapsToDevicePixels=false;
         }
-
-        static void Path(DrawingContext d,Brush fill,string geometry,Brush stroke=null,double size=1)
+        static Geometry Ring(double size)
         {
-            d.DrawGeometry(fill,stroke==null?null:new Pen(stroke,size),Geometry.Parse(geometry));
+            var outer=new RectangleGeometry(new Rect(-size,-size,2*size,2*size),32,32);
+            var inner=new RectangleGeometry(new Rect(-size*.67,-size*.67,size*1.34,size*1.34),19,19);
+            return new GeometryGroup{FillRule=FillRule.EvenOdd,Children={outer,inner}};
         }
-        static void Unit(DrawingContext d, double x, double y, double scale, bool accent)
+        static void Plate(DrawingContext d,double x,double y,bool gold,bool wire)
         {
-            d.PushTransform(new MatrixTransform(scale,0,0,scale,x,y));
-            Path(d,Black,"M0,32 L72,0 148,31 148,61 77,94 0,62 Z");
-            Path(d,Grey,"M0,32 L77,63 77,94 0,62 Z");
-            Path(d,accent?Gold:Edge,"M0,32 L72,0 148,31 77,64 Z");
-            Path(d,Steel,"M10,32 L72,5 137,31 77,59 Z");
-            Path(d,Black,"M16,32 L72,8 131,31 77,56 Z");
-            Path(d,accent?Gold:Edge,"M36,40 L91,16 105,22 51,46 Z");
-            for(int i=0;i<5;i++)
+            var ring=Ring(106);
+            var edge=Shell.ColorOf(gold?"#FFF6B0":"#CCD9EB");
+            d.PushTransform(new MatrixTransform(.79,.39,0,1,x,y));
+            if(wire)
             {
-                d.PushTransform(new TranslateTransform(i*7.3,-i*3.2));
-                Path(d,Black,"M46,38 L48,37 57,41 55,42 Z");
+                d.DrawGeometry(null,new Pen(Shell.ColorOf("#516070"),1.1),ring);
+                d.Pop();return;
+            }
+            for(int i=16;i>0;i--)
+            {
+                d.PushTransform(new TranslateTransform(i,-.91*i));
+                d.DrawGeometry(gold?YellowSide:Side,null,ring);
                 d.Pop();
             }
-            Path(d,Steel,"M5,40 L71,67 71,85 5,58 Z");
-            Path(d,Gold,"M10,46 L30,54 30,63 10,55 Z");
-            for(int i=0;i<8;i++)
-                d.DrawLine(new Pen(Wire,1.4),new Point(37+4*i,57+1.63*i),new Point(37+4*i,65+1.63*i));
-            Path(d,Grey,"M83,68 L142,40 142,56 83,84 Z");
-            Path(d,Steel,"M86,70 L140,45 140,54 86,80 Z");
-            Path(d,Gold,"M91,71 L106,64 106,68 91,75 Z");
-            Path(d,null,"M0,32 L77,64 148,31 M77,64 V94",Plate,1.5);
+            d.DrawGeometry(gold?Gold:Face,new Pen(edge,1.35),ring);
+            d.DrawGeometry(null,new Pen(Shell.ColorOf(gold?"#CA890F":"#263344"),1),Ring(101));
+            for(int i=0;i<4;i++)
+            {
+                d.PushTransform(new RotateTransform(i*90));
+                d.DrawEllipse(Shell.Coal,null,new Point(-84,-84),3.3,3.3);
+                d.DrawLine(new Pen(edge,1),new Point(-85,-82),new Point(-82,-84));
+                if(i%2==0)
+                    for(int k=-6;k<=6;k++)
+                        d.DrawLine(new Pen(gold?Shell.Coal:edge,2),new Point(k*5-2,-93),new Point(k*5+2,-85));
+                d.Pop();
+            }
             d.Pop();
         }
-
+        static void Cable(DrawingContext d,double start,double end)
+        {
+            d.PushClip(new RectangleGeometry(new Rect(start,-100,end-start,600)));
+            for(int i=-11;i<=11;i++)
+            {
+                var path=new StreamGeometry();
+                using(var c=path.Open())
+                {
+                    c.BeginFigure(new Point(32,480+i*4),false,false);
+                    c.BezierTo(new Point(53,310-i*5),new Point(90,250+i*2),new Point(207,204+i*1.38),true,true);
+                    c.BezierTo(new Point(365,142+i*1.38),new Point(420,120-i*3.2),new Point(686,15+i*7),true,true);
+                }
+                var brush=i%5==0?Shell.White:i%3==0?Shell.Yellow:Shell.ColorOf("#A9FCD765");
+                d.DrawGeometry(null,new Pen(brush,i==0?4:i%5==0?1.8:.85),path);
+            }
+            d.Pop();
+        }
         protected override void OnRender(DrawingContext d)
         {
-            base.OnRender(d);
-            d.PushTransform(new ScaleTransform(ActualWidth/390,ActualHeight/250));
-            for(int y=14;y<248;y+=15)
-                for(int x=8;x<386;x+=15)
-                    d.DrawRectangle(Fog,null,new Rect(x,y,1.8,1.8));
-            Path(d,null,"M32,170 L204,95 364,160 194,238 Z M31,151 L31,186 M47,171 H16 M214,32 H256 M235,12 V52",Wire,1.2);
-            Path(d,Fog,"M28,172 L122,132 220,174 131,217 Z");
-            Path(d,Fog,"M231,86 L289,58 354,85 295,113 Z M234,189 L293,162 356,189 300,218 Z");
-            Path(d,null,"M172,152 L223,129 V106 L295,73 M160,166 L219,193 H285",Black,8);
-            Path(d,null,"M172,152 L223,129 V106 L295,73 M160,166 L219,193 H285",Gold,4);
-            Path(d,Black,"M216,107 L223,100 230,107 223,114 Z M228,193 L235,186 242,193 235,200 Z");
-            d.DrawEllipse(Gold,null,new Point(223,107),3,3);
-            d.DrawEllipse(Gold,null,new Point(235,193),3,3);
-            Unit(d,242,40,.71,false);
-            Unit(d,246,139,.71,false);
-            Unit(d,40,99,1.14,false);
-            Unit(d,40,55,1.14,true);
-            Path(d,null,"M23,85 V47 H62 M315,232 H359 V192",Grey,2);
-            Path(d,Gold,"M54,67 L100,47 100,52 54,72 Z M319,45 L358,62 358,66 319,50 Z");
+            double scale=Math.Min(ActualWidth/478,ActualHeight/390);
+            if(scale<=0)return;
+            d.PushTransform(new MatrixTransform(scale,0,0,scale,(ActualWidth-540*scale)/2,(ActualHeight-354*scale)/2));
+            for(int i=-3;i<=3;i++)
+            {
+                double y=177+145*i;
+                d.DrawLine(new Pen(Shell.DarkLine,1),new Point(10,y+104),new Point(600,y-129));
+            }
+            Cable(d,345,700);
+            for(int i=4;i>=0;i--)
+            {
+                double x=144+i*68;
+                Plate(d,x,229-i*27,i==1||i==3,i==0||i==4);
+                Cable(d,i==0?-100:x-67,x+1);
+            }
             d.Pop();
         }
     }

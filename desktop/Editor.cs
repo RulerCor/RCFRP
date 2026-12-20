@@ -24,6 +24,12 @@ namespace RCFRP
             return text.Split(new[]{' ', '\r', '\n', '\t', ',', '，','、',';','；'},StringSplitOptions.RemoveEmptyEntries);
         }
 
+        void RevealInvalidField(FrameworkElement control)
+        {
+            Dispatcher.BeginInvoke(new Action(()=>{
+                if(control.IsVisible){control.Focus();control.BringIntoView();}
+            }));
+        }
         void NewProfile()
         {
             if(Nodes.Count==0){Navigate("network");Notify("请先加入组织网络。");return;}
@@ -87,20 +93,18 @@ namespace RCFRP
                     choices.Focus();
                 },null);
             };
-            var nodeSummary=T("",16,Ink,true);
+            var nodeSummary=T("",16,Ink,true,true);
             var nodeDetail=Help("");
             var planText=Help("");
-            var nodeList=Scroll(nodes);
-            nodeList.MaxHeight=210;
             Action populate=null;
             Action showForm=null;
             var single=Btn("单节点",()=>{multi=false;populate();},"Button",null,"editor.single");
             var multiple=Btn("多节点",()=>{multi=true;populate();},"Button",null,"editor.multi");
-            var changeNodes=Btn("更换节点",()=>{picking=true;populate();},"Button",null,"editor.change-nodes");
+            var changeNodes=Btn("更换节点",()=>{picking=true;populate();single.Focus();},"Button",null,"editor.change-nodes");
             var confirmNodes=Btn("确认节点",()=>showForm(),"Accent",null,"editor.confirm-nodes");
-            var picker=V(T("选择节点",16,Ink,true),Below(Flow(single,multiple),10),Below(planText,8),
-                Below(nodeList,12),Below(Flow(confirmNodes),10));
-            var summary=Columns("* a",Right(V(nodeSummary,Below(nodeDetail,5)),12),changeNodes);
+            var picker=V(Columns("* a",T("选择节点",19,Ink,true),H(Right(single,5),multiple)),Below(planText,8),
+                Below(nodes,12),Below(Flow(confirmNodes),10));
+            var summary=Box(Columns("* a",Right(V(nodeSummary,Below(nodeDetail,5)),12),changeNodes),Paper,15,null,8);
             var publicPort=Input("","editor.public-port",5);
             var portRanges=Help("");
             var portStatus=Help("");
@@ -210,8 +214,12 @@ namespace RCFRP
                 }
                 multiple.IsEnabled=possible;
                 sharedProtocol.IsEnabled=multi;
-                single.Background=multi?White:Yellow;
-                multiple.Background=multi?Yellow:White;
+                single.Background=multi?Paper:Coal;
+                single.Foreground=multi?Text:White;
+                multiple.Background=multi?Coal:Paper;
+                multiple.Foreground=multi?White:Text;
+                AutomationProperties.SetItemStatus(single,multi?"":"已选");
+                AutomationProperties.SetItemStatus(multiple,multi?"已选":"");
                 planText.Text=SingleNodePlan?"当前套餐限 1 条隧道，仅支持单节点。":
                     !possible?"至少两台同组可用节点才可选择多节点。":"";
                 planText.Visibility=planText.Text==""?Visibility.Collapsed:Visibility.Visible;
@@ -238,8 +246,8 @@ namespace RCFRP
                 picker.Visibility=picking?Visibility.Visible:Visibility.Collapsed;
                 summary.Visibility=picking?Visibility.Collapsed:Visibility.Visible;
                 configuration.Visibility=picking?Visibility.Collapsed:Visibility.Visible;
-                if(save!=null)save.IsEnabled=!picking;
-                if(savePaused!=null)savePaused.IsEnabled=!picking;
+                if(save!=null){save.IsEnabled=!picking;save.Visibility=configuration.Visibility;}
+                if(savePaused!=null){savePaused.IsEnabled=!picking;savePaused.Visibility=configuration.Visibility;}
                 confirmNodes.IsEnabled=chosen.Count>=(multi?2:1);
                 confirmNodes.Visibility=multi?Visibility.Visible:Visibility.Collapsed;
                 nodeSummary.Text=chosen.Count==0?"请选择节点":
@@ -255,7 +263,7 @@ namespace RCFRP
                 {
                     foreach(var region in suggestion.GroupBy(n=>NodeHealth(n).S("Category","其他地区")))
                     {
-                        nodes.Children.Add(Gap(T(region.Key,14,Text,true),0,2,0,7));
+                        nodes.Children.Add(Gap(T(region.Key,16,Text,true),0,12,0,10));
                         var cards=new List<FrameworkElement>();
                         foreach(var n in region)
                         {
@@ -275,8 +283,9 @@ namespace RCFRP
                             card.HorizontalContentAlignment=HorizontalAlignment.Stretch;
                             card.Background=picked?Wash:White;
                             card.BorderBrush=picked?Coal:Line;
-                            card.Content=V(Columns("* a",Right(T(label,15,Ink,true),8),
-                                picked?Flag("已选",Green):null),Below(Help(state),5));
+                            card.Padding=new Thickness(16,13,16,13);
+                            card.Content=V(Columns("* a",Right(T(label,16,Ink,true,true),8),
+                                picked?Flag("已选",Green):null),Below(Flag(state,health==null?Text:!health.B("Online")?Red:!health.B("Accepting")?Orange:Green),8));
                             AutomationProperties.SetName(card,label+"，"+state+(picked?"，已选":""));
                             cards.Add(card);
                         }
@@ -291,32 +300,52 @@ namespace RCFRP
             domain.TextChanged+=delegate{consent.IsChecked=false;populate();};
             allow.TextChanged+=delegate{describe();};
             publicPort.TextChanged+=delegate{describe();};
-            var nodeFields=Card(V(picker,summary,Below(preview,8)),14);
+            var nodeFields=V(picker,summary,Below(preview,8));
             var form=V(imported?Gap(Note("已载入配置副本。核对入口和目标后，保存为暂停。",true),0,0,0,16):null,
                 nodeFields,Below(configuration,16));
             Func<string,Task> submit=async action=>
             {
-                var p=values();
-                p["Port"]=Number(port.Text);
-                if(p.B("AutoTLS")&&consent.IsChecked!=true)throw new Notice("请确认管理该域名并同意公开证书申请。");
-                var selectedNodes=Nodes.Where(n=>chosen.Contains(Endpoint(n)));
-                if(choosePort)
+                FrameworkElement invalid=port;
+                try
                 {
-                    int value=Number(publicPort.Text,1024);
-                    if(value!=assignedPort&&!freePort(value))
-                        throw new Notice("请选择范围内的空闲公网端口。");
-                    p["Edges"]=selectedNodes.Select(n=>n.S("edge")+":"+value).ToArray();
+                    var p=values();
+                    p["Port"]=Number(port.Text);
+                    invalid=consent;
+                    if(p.B("AutoTLS")&&consent.IsChecked!=true)throw new Notice("请确认管理该域名并同意公开证书申请。");
+                    var selectedNodes=Nodes.Where(n=>chosen.Contains(Endpoint(n)));
+                    if(choosePort)
+                    {
+                        invalid=publicPort;
+                        int value=Number(publicPort.Text,1024);
+                        if(value!=assignedPort&&!freePort(value))
+                            throw new Notice("请选择范围内的空闲公网端口。");
+                        p["Edges"]=selectedNodes.Select(n=>n.S("edge")+":"+value).ToArray();
+                    }
+                    else p["Edges"]=selectedNodes.Select(Endpoint).ToArray();
+                    invalid=name;
+                    if(p.S("Name").Length==0)throw new Notice("给隧道取一个容易识别的名称。");
+                    invalid=changeNodes;
+                    if(chosen.Count<(multi?2:1))throw new Notice(multi?"请选择至少两台同组节点。":"请选择一台节点。");
+                    if(multi&&SingleNodePlan)throw new Notice("当前套餐仅支持单节点，请重新选择。");
+                    invalid=port;
+                    if(action=="create"&&detected!=null)
+                    {
+                        if(detected.S("Protocol")!=Protocol(p).ToLowerInvariant()||Target(detected)!=Target(p))
+                            throw new Notice("已更改所选服务的地址或协议。请先保存为暂停，核对后再启用。");
+                    }
+                    invalid=null;
+                    await SaveChange(action,p,action=="create"?detected:null);
                 }
-                else p["Edges"]=selectedNodes.Select(Endpoint).ToArray();
-                if(p.S("Name").Length==0)throw new Notice("给隧道取一个容易识别的名称。");
-                if(chosen.Count<(multi?2:1))throw new Notice(multi?"请选择至少两台同组节点。":"请选择一台节点。");
-                if(multi&&SingleNodePlan)throw new Notice("当前套餐仅支持单节点，请重新选择。");
-                if(action=="create"&&detected!=null)
+                catch(Notice problem)
                 {
-                    if(detected.S("Protocol")!=Protocol(p).ToLowerInvariant()||Target(detected)!=Target(p))
-                        throw new Notice("已更改所选服务的地址或协议。请先保存为暂停，核对后再启用。");
+                    if(invalid==null&&problem.Message.StartsWith("来源",StringComparison.Ordinal))
+                    {
+                        advanced.IsExpanded=true;
+                        invalid=allow;
+                    }
+                    if(invalid!=null)RevealInvalidField(invalid);
+                    throw;
                 }
-                await SaveChange(action,p,action=="create"?detected:null);
             };
             bool activate=!editing&&!imported&&!paused;
             Dialog(editing?"编辑隧道":imported?"导入隧道配置":"新建隧道",form,

@@ -67,9 +67,9 @@ namespace RCFRP
             var speed=Input(limits.S("Mbps"),"plan.mbps",7);
             var num=Input(limits.S("Tunnels"),"plan.count",5);
             var month=Input(limits.S("MonthlyGB"),"plan.gb",9);
-            var form=V(Field("单隧道带宽  /  Mbps",speed,"同一隧道的全部连接、入口和方向共享。"),
+            var form=V(Field("单隧道带宽（Mbps）",speed,"同一隧道的全部连接、入口和方向共享。"),
                 Below(Field("每个账号的隧道数量",num,"暂停也占用名额，归档后释放。"),16),
-                Below(Field("每月总流量  /  GB",month,"按 UTC 自然月统计。1 GB 为 10 亿字节。"),16),
+                Below(Field("每月总流量（GB）",month,"按 UTC 自然月统计。1 GB 为 10 亿字节。"),16),
                 Below(Note("0 表示该项不限。修改会影响此等级的所有成员，可能让已连接的隧道重新注册。",true),16));
             Dialog("调整"+label+"额度",form,"保存额度",()=>SendChange(new Map{{"Action","limits"},{"Plan",key},
                 {"Limits",new{Mbps=Quantity(speed,1000000),Tunnels=Quantity(num,65535),MonthlyGB=Quantity(month,100000000)}}}),null,null,speed);
@@ -77,13 +77,13 @@ namespace RCFRP
         FrameworkElement PlanCard(string key,string label,Map limits)
         {
             var button=IsOwner?Btn("调整",()=>PlanEditor(key,label,limits),"Quiet",null,"limits."+key):null;
-            return Card(V(Columns("* a",T(label,18,Ink,true),button),
-                Below(Tech(Cap(limits.N("Mbps")," Mbps"),23),9),
-                Below(Help("隧道  "+Cap(limits.N("Tunnels")," 条")+"     每月  "+Cap(limits.L("MonthlyGB")," GB")),7)),16);
+            return V(Columns("* a",T(label,17,Ink,true),button),
+                Below(Tech(Cap(limits.N("Mbps")," Mbps"),24),8),
+                Below(Help("隧道  "+Cap(limits.N("Tunnels")," 条")+"     每月  "+Cap(limits.L("MonthlyGB")," GB")),6));
         }
         static string RoleAndPlan(Map u)
         {
-            return u.S("Role")=="owner"?"Owner":RoleText(u)+"   /   "+Level(u);
+            return u.S("Role")=="owner"?"Owner":RoleText(u)+"    "+Level(u);
         }
         void MemberDialog(Map u)
         {
@@ -92,7 +92,7 @@ namespace RCFRP
             bool can=role!="owner"&&Me.L("ID")!=u.L("ID")&&(IsOwner||role=="member");
             Func<string,Map> action=a=>new Map{{"Action",a},{"Target",u.L("ID")}};
             string user="@"+u.S("Login");
-            var list=V(T(user,22,Ink,true,true),Below(Help("GitHub ID   "+u.S("ID")+"    /    "+RoleText(u)+"    /    "+Level(u))),
+            var list=V(T(user,22,Ink,true,true),Below(Help("GitHub ID   "+u.S("ID")+"    "+RoleAndPlan(u))),
                 Below(Help("本月已用  "+Usage(u.L("Used"))),5));
             if(can)
             {
@@ -105,9 +105,9 @@ namespace RCFRP
                         CloseDialog();
                         Confirm("变更管理权限",admin?"撤销 "+user+" 的管理权限。":"允许 "+user+" 审批成员、分配普通或 VIP 等级、停用成员及收回隧道。","确认变更",()=>SendChange(promote));
                     },"Button",null,"member.role"):null,
-                    !disabled?Btn("撤销会话",()=>{CloseDialog();Confirm("撤销会话",user+" 的所有设备需要重新登录，当前连接将断开。","撤销会话",()=>SendChange(action("revoke")));}):null,
+                    !disabled?Btn("撤销会话",()=>{CloseDialog();Confirm("撤销会话",user+" 的所有设备需要重新登录，当前连接将断开。","撤销会话",()=>SendChange(action("revoke")),true);}):null,
                     Btn(disabled?"恢复账号":"停用账号",()=>{
-                        CloseDialog();Confirm(disabled?"恢复账号":"停用账号",disabled?"允许 "+user+" 重新登录。":"撤销 "+user+" 的会话并暂停所有隧道，保留端口分配。","确认",()=>SendChange(block));
+                        CloseDialog();Confirm(disabled?"恢复账号":"停用账号",disabled?"允许 "+user+" 重新登录。":"撤销 "+user+" 的会话并暂停所有隧道，保留端口分配。","确认",()=>SendChange(block),!disabled);
                     },"Button",null,"member.block"));
                 list.Children.Add(Below(controls,19));
             }
@@ -119,7 +119,7 @@ namespace RCFRP
                 var release=action("release");release["ID"]=t.S("ID");
                 string endpoint=t.S("Protocol").ToUpperInvariant()+"   "+t.S("Port");
                 list.Children.Add(Below(Box(Columns("* a",Mono(endpoint),can?Btn("收回",()=>{
-                    CloseDialog();Confirm("收回端口","释放 "+user+" 的 "+endpoint+" 并断开隧道。其他成员随后可获得这个端口。","收回端口",()=>SendChange(release));
+                    CloseDialog();Confirm("收回端口","释放 "+user+" 的 "+endpoint+" 并断开隧道。其他成员随后可获得这个端口。","收回端口",()=>SendChange(release),true);
                 }):null),Paper,12),8));
             }
             Dialog("成员信息",list,null,null);
@@ -146,7 +146,7 @@ namespace RCFRP
                 },"Button",null,"relay."+id):null;
                 var summary=V(Columns("* a",label,button),
                     Below(Mono(address,17),8),
-                    Below(Help((accept?"接受新隧道":"已暂停新隧道")+"    /    "+(n.S("Version")==""?"等待上报":"v"+n.S("Version"))),5));
+                    Below(Help((accept?"接受新隧道":"已暂停新隧道")+"    "+(n.S("Version")==""?"等待上报":"v"+n.S("Version"))),5));
                 if(n.L("Seen")>0)
                 {
                     var metrics=Columns("8* 7* 13*",V(Tech(n.S("Listeners"),24),Help("已注册隧道")),
@@ -154,7 +154,7 @@ namespace RCFRP
                     summary.Children.Add(Below(metrics,14));
                     summary.Children.Add(Below(Help("最近上报    "+StampText(n.L("Seen")*1000)),11));
                 }
-                list.Children.Add(Below(Card(summary,16),14));
+                list.Children.Add(Below(Box(summary,Paper,16,null,8),14));
             }
             list.Children.Add(Below(Note("在线表示控制连接正常。公网访问还取决于防火墙、隧道注册和目标服务。"),16));
             Dialog("Hub 与中继节点",list,null,null,"刷新状态",HubPanel);
@@ -174,8 +174,8 @@ namespace RCFRP
                 Confirm("设置加入方式",open?"新成员需要由 Owner 或管理员批准后才能开通隧道。":"持有邀请的 GitHub 用户登录后可直接获得普通用户额度。请只把邀请交给可信成员。","保存设置",
                     ()=>SendChange(new Map{{"Action","onboarding"},{"Enabled",!open}}));
             },"Button",null,"admin.join"):null;
-            var title=V(T(Account.S("Name"),19,Ink,true,true),Below(Help(members.Count+" 位成员   /   "+count+" 待批准   /   "+
-                adminData.Rows("Tunnels").Count+" 条隧道   /   "+(open?"新成员自动批准":"新成员需审批")),7));
+            var title=V(T(Account.S("Name"),19,Ink,true,true),Below(Help(members.Count+" 位成员，"+count+" 位待批准。共 "+
+                adminData.Rows("Tunnels").Count+" 条隧道。"+(open?"新成员自动批准":"新成员需审批")),7));
             var nodes=adminData.Rows("Relays");
             var hub=RunBtn("节点  "+nodes.Count(n=>n.B("Online"))+" / "+nodes.Count,HubPanel,"Button",null,"admin.nodes");
             var tools=Flow(hub,join);
@@ -183,7 +183,8 @@ namespace RCFRP
             var basePlan=PlanCard("standard","普通用户",plans.Obj("Standard"));
             var vip=PlanCard("vip","VIP",plans.Obj("VIP"));
             var owner=PlanCard("owner","Owner",plans.Obj("Owner"));
-            list.Children.Add(Below(narrow?(FrameworkElement)V(basePlan,Below(vip,9),Below(owner,9)):Columns("* * *",Right(basePlan,12),Right(vip,12),owner),14));
+            Func<Border> divider=()=>new Border{Background=Line,Width=1,Margin=new Thickness(16,0,16,0)};
+            list.Children.Add(Below(Card(Columns("* a * a *",basePlan,divider(),vip,divider(),owner),18),12));
             var rows=new StackPanel();
             Action fill=delegate{
                 rows.Children.Clear();
@@ -197,14 +198,14 @@ namespace RCFRP
                     var sessions=adminData.Rows("Tunnels").Count(t=>t.L("UserID")==u.L("ID"));
                     var view=Columns("13* 8* 8* a",Right(who),state,V(Mono(Usage(u.L("Used")),15),Below(Help(sessions+" 条隧道"),4)),
                         Btn("查看",()=>MemberDialog(user),"Button",null,"member."+u.S("ID")));
-                    rows.Children.Add(Below(Card(view,14),8));
+                    rows.Children.Add(TableRow(view,12));
                 }
                 if(rows.Children.Count==0)rows.Children.Add(Below(Help("未找到符合条件的成员。")));
             };
             var term=Search("搜索 GitHub 用户、ID 或等级",memberFilter,text=>{memberFilter=text;fill();});
             fill();
             list.Children.Add(Below(WithHint(term,"搜索 GitHub 用户、ID 或等级"),17));
-            list.Children.Add(rows);
+            list.Children.Add(Below(Box(rows,White,6,null,9),10));
             var changes=adminData.Rows("Audit");
             if(changes.Count>0)
             {

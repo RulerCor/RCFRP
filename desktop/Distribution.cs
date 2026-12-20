@@ -24,7 +24,7 @@ namespace RCFRP
             caption.HorizontalAlignment=HorizontalAlignment.Center;
             var stack=V(total,caption);
             stack.VerticalAlignment=VerticalAlignment.Center;
-            var origin=Box(stack,Coal,0,null,3);
+            var origin=Box(stack,Coal,0,null,8);
             origin.Height=78;
             origin.VerticalAlignment=VerticalAlignment.Center;
             var visible=keys.Length>4?3:keys.Length;
@@ -52,11 +52,11 @@ namespace RCFRP
                 var endpoint=group.Length==1?Mono(group[0],15,Text):T("其余 "+group.Length+" 个入口",15,Text);
                 var count=Tech("0",16,Ink);
                 fields.Add(count);
-                var track=new Grid{Height=7,Background=Cool};
+                var track=new Grid{Height=6,Background=Cool};
                 var fill=new ColumnDefinition();var empty=new ColumnDefinition();
                 fills.Add(fill);remains.Add(empty);
                 track.ColumnDefinitions.Add(fill);track.ColumnDefinitions.Add(empty);
-                track.Children.Add(new Border{Background=Yellow});
+                track.Children.Add(new Border{Background=Green,CornerRadius=new CornerRadius(3)});
                 var row=V(Columns("* a",Right(endpoint,8),count),Below(track,6));
                 row.VerticalAlignment=VerticalAlignment.Center;
                 var wrap=Box(row);wrap.Height=57;

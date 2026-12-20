@@ -197,10 +197,10 @@ namespace RCFRP
                 var login=name==""&&!UnifiedLogin?Btn("登录 GitHub",PickLoginService,"Accent","arrow","oauth.login"):
                     RunBtn("登录 GitHub",()=>StartLogin(null,true),"Accent","arrow","oauth.login");
                 var join=name==""?null:RunBtn("登录并接入",()=>StartLogin(null),"Button",null,"account.connect");
-                return V(warning,Empty("登录 GitHub",UnifiedLogin?"使用 GitHub 登录，客户端会加密保存登录凭证。接入 Hub 时自动识别你的账号和设备。":name==""?
+                return V(warning,Empty("登录 GitHub",UnifiedLogin?"登录凭证仅在本机加密保存。":name==""?
                     "首次使用请选取管理员提供的 .rcorg 作为登录服务。可以先保存身份，稍后再接入组织。":
                     "登录服务   "+name+"    "+Account.S("Site")+"\n仅授权公开身份，登录凭证会加密保存在当前 Windows 账号下。",Flow(login,join,pick)),
-                    Below(Card(V(T("只想连接朋友的服务",18,Ink,true),Below(Help("普通地址可以直接填进原应用。Minecraft 玩家只需在多人游戏中添加服务器地址。")))),16));
+                    Below(Heading("如何访问朋友的服务？","普通地址直接填入原应用。Minecraft 玩家在多人游戏中添加服务器地址即可。",16),16));
             }
             actions.Children.Add(RunBtn("刷新用量",()=>AccountAction("refresh"),"Button","refresh","account.refresh"));
             if(!Account.B("SignedIn"))return Card(V(T(name,22,Ink,true,true),Below(Note(error==""?"正在核实 GitHub 身份…":error,error!="")),Below(Flow(exit,forget),16)));
@@ -214,19 +214,17 @@ namespace RCFRP
             string count=(AccountInfo.Rows("Assigned").Count+(Special==null?0:1)).ToString();
             var info=Card(V(Columns("* a",Right(T("@"+Me.S("Login"),21,Ink,true,true)),Badge(RoleText(Me),Green,Mint)),
                 Below(Help(name+"    GitHub ID   "+Me.S("ID")),6),Gap(Rule(),0,18,0,15),
-                Columns("* * *",V(Help("等级"),Below(T(Level(Me),18,Ink,true),5)),V(Help("单隧道带宽"),Below(Tech(Cap(limits.N("Mbps")," Mbps"),18),5)),
-                    V(Help("已分配隧道"),Below(T(count+" / "+Cap(limits.N("Tunnels"),""),18,Ink,true),5)))));
-            var views=V(compact?(FrameworkElement)V(info,Below(gauge,14)):Columns("11* 10*",Right(info,16),gauge),Below(Help("上下行流量合并计算。每条隧道的所有中继共用带宽。暂停保留端口和名额，归档后释放。")));
-            if(Special!=null)views.Children.Add(Below(Card(Columns("* a",Right(V(T("Minecraft Java · 专属",17,Ink,true),
-                Below(Help("使用保留的入口。暂停时保留名额。"),6)),12),
-                Btn("查看专属隧道",ShowSpecial,"Accent","bolt","account.special")),16),14));
+                Columns("* * *",V(Help("等级"),Below(T(Level(Me),18,Ink,true),5)),V(Heading("单隧道带宽","所有中继共享带宽，上下行流量合并计算。",15),Below(Tech(Cap(limits.N("Mbps")," Mbps"),18),5)),
+                    V(Heading("已分配隧道","暂停保留端口和名额，归档后释放。",15),Below(T(count+" / "+Cap(limits.N("Tunnels"),""),18,Ink,true),5)))));
+            var views=V(compact?(FrameworkElement)V(info,Below(gauge,14)):Columns("11* 10*",Right(info,16),gauge));
+            if(Special!=null)views.Children.Add(Below(Card(Columns("* a",Right(Heading("Minecraft Java · 专属","暂停时保留入口和名额。",17),12),
+                Btn("查看",ShowSpecial,"Accent",null,"account.special")),16),14));
             if(error!="")views.Children.Add(Below(Note(error,true)));
             if(!Me.B("Approved"))views.Children.Add(Below(Note("已提交加入申请，请等待管理员批准。批准后会自动显示可用入口。")));
             if(Me.B("Approved")&&AccountInfo.N("Next")==0)views.Children.Add(Below(Note("暂无新入口，可继续使用已分配的隧道。")));
             if(Account.Rows("Other").Count>0)
             {
-                views.Children.Add(Subtitle("其他设备或未关联的隧道"));
-                views.Children.Add(Help("已占用组织名额。设备更换或配置丢失后，可在这里收回自己的端口。"));
+                views.Children.Add(Below(Heading("其他设备或未关联的隧道","这些隧道仍占用名额。更换设备或丢失配置后，可在这里收回端口。",17),18));
                 foreach(var grant in Account.Rows("Other"))
                 {
                     string address=grant.S("Protocol").ToUpperInvariant()+"  "+grant.S("Port");

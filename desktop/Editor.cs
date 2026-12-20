@@ -60,9 +60,9 @@ namespace RCFRP
             var hostFields=Columns("3* 2*",Right(Field("本机地址",host),14),Field("本机端口",port));
 
             var proxyField=Field("传递真实来源地址",proxy,"仅在目标服务支持 PROXY protocol 时打开。UDP 仅支持 v2。");
-            var tip=Help("");
+            var tip=Identify(Help("",Ink),"editor.mode.hint");
             var privacy=Help("");
-            var preview=Help("");
+            string nodeContext="";
             var nodes=new StackPanel();
             var chosen=new HashSet<string>(seed.Values("Edges"));
             bool multi=!SingleNodePlan&&(chosen.Count>1||seed.S("Mode")=="balanced");
@@ -100,14 +100,14 @@ namespace RCFRP
             Action showForm=null;
             var single=Btn("单节点",()=>{multi=false;populate();},"Button",null,"editor.single");
             var multiple=Btn("多节点",()=>{multi=true;populate();},"Button",null,"editor.multi");
-            var changeNodes=Btn("更换节点",()=>{picking=true;populate();single.Focus();},"Button",null,"editor.change-nodes");
+            var changeNodes=Btn("更换节点",()=>{picking=true;populate();single.Focus();},"Button","swap","editor.change-nodes");
             var confirmNodes=Btn("确认节点",()=>showForm(),"Accent",null,"editor.confirm-nodes");
             var picker=V(Columns("* a",T("选择节点",19,Ink,true),H(Right(single,5),multiple)),Below(planText,8),
                 Below(nodes,12),Below(Flow(confirmNodes),10));
             var summary=Box(Columns("* a",Right(V(nodeSummary,Below(nodeDetail,5)),12),changeNodes),Paper,15,null,8);
             var publicPort=Input("","editor.public-port",5);
             var portRanges=Help("");
-            var portStatus=Help("");
+            var portStatus=Help("",Orange);
             var random=new Random();
             bool choosePort=false;
             int assignedPort=0;
@@ -126,10 +126,10 @@ namespace RCFRP
                     if(pick<length){publicPort.Text=(range.N("First")+pick).ToString();break;}
                     pick-=length;
                 }
-            },"Button",null,"editor.random-port");
-            var publicPortFields=V(Field("公网端口",Columns("* a",Right(publicPort),randomPort)),Below(portRanges,5),Below(portStatus,4));
+            },"Button","refresh","editor.random-port");
+            var publicPortFields=V(Field("公网端口",Columns("* a",Right(publicPort),randomPort),explanation:portRanges),Below(portStatus,4));
             var advanced=new Expander{Header="高级设置",IsExpanded=seed.Values("Allow").Length!=0||seed.S("Proxy")!="",
-                Content=V(Below(Field("允许来源  ·  IP 或 CIDR，多个用逗号分隔",allow),10),Below(privacy,6),Below(proxyField,16))};
+                Content=V(Below(Field("允许来源",allow,"填写 IP 或 CIDR 网段，多个用逗号分隔。"),10),Below(privacy,6),Below(proxyField,16))};
             Identify(advanced,"editor.advanced");
             Button save=null, savePaused=null;
             var dns=Btn("填入免费测试域名",delegate
@@ -146,7 +146,7 @@ namespace RCFRP
             var license=V(consent,Below(Help("域名会写入公开证书日志。订户协议见 letsencrypt.org/repository/。"),4));
             var website=V(Field("网站域名",domain,"填写完整域名，解析到所选中继。"),Below(dns,8),Below(license,10));
             var configuration=V(Field("隧道名称",name),Below(hostFields,14),Below(appPicker,8),
-                Below(Field("协议",proto),14),Below(tip,8),Below(publicPortFields,14),Below(website,14),Below(advanced,17));
+                Below(Field("协议",proto,explanation:tip),14),Below(publicPortFields,14),Below(website,14),Below(advanced,17));
             Func<Map> values=delegate
             {
                 string type=Modes[proto.SelectedIndex];
@@ -164,14 +164,14 @@ namespace RCFRP
                 privacy.Text=Parts(allow.Text).Length==0?"未限制来源。请确认服务已开启登录验证。":"只允许列表中的 IP 或标准 CIDR 网段访问。";
                 privacy.Foreground=Parts(allow.Text).Length==0?Orange:Green;
                 bool used=!choosePort&&chosen.Any(k=>Node(k)!=null&&PortOwner(Node(k),p)!=null);
-                preview.Foreground=used?Orange:Text;
-                preview.Text=used?"部分入口已占用。可以先保存为暂停。":p.S("Mode")=="balanced"?"访客使用 RCFRP 打开访问文件。":"";
-                preview.Visibility=preview.Text==""?Visibility.Collapsed:Visibility.Visible;
+                string requirement=used?"入口已占用，可保存为暂停":p.S("Mode")=="balanced"?"访客需安装 RCFRP":
+                    p.S("Mode")=="auto"&&chosen.Count>1?"分流需开启游戏服转移":"";
+                nodeDetail.Foreground=used?Orange:Ink;
+                nodeDetail.Text=nodeContext+(requirement==""?"":"    "+requirement);
                 int value;
                 bool filled=Int32.TryParse(publicPort.Text,out value);
-                portStatus.Text=!filled?"":value==assignedPort?"当前隧道的端口":freePort(value)?"当前空闲":
+                portStatus.Text=!filled||value==assignedPort||freePort(value)?"":
                     AccountInfo.Obj("PortPool").Rows("Ranges").Any(range=>InRange(range,value))?"此端口已分配":"此端口不在范围内";
-                portStatus.Foreground=filled&&(value==assignedPort||freePort(value))?Green:Orange;
                 portStatus.Visibility=portStatus.Text==""?Visibility.Collapsed:Visibility.Visible;
             };
             populate=delegate
@@ -192,11 +192,10 @@ namespace RCFRP
                     case "http":tip.Text="按 HTTP Host 分流。独立网络可在同一入口发布多个网站，组织隧道各用一个端口。";break;
                     case "https":tip.Text="按 TLS SNI 分流，证书和 HTTPS 由你的目标服务提供。";break;
                     case "webtls":tip.Text="对自管域名申请和续签公开证书，要求可达的公网 443 入口。目标服务接收 HTTP。";break;
-                    case "auto":tip.Text="发一个地址即可。Java 协议 766 至 775 在登录时选择入口。需要服务端允许转移。";break;
-                    case "direct":tip.Text="仅解析 Minecraft Java 握手，保持原入口。其他应用请选择通用 TCP。";break;
-                    default:tip.Text="";break;
+                    case "auto":tip.Text="玩家共用一个地址。多节点可在登录时分流，需在游戏服开启 accepts-transfers=true 并重启。仅协议 766–775 支持分流，其他版本使用首入口。";break;
+                    case "direct":tip.Text="识别 Minecraft Java 握手，玩家始终使用所填入口，无需开启转移。";break;
+                    default:tip.Text="直接转发 TCP 连接，适合普通联机。玩家使用公网地址即可，无需安装 RCFRP。";break;
                 }
-                tip.Visibility=tip.Text==""?Visibility.Collapsed:Visibility.Visible;
                 var available=EligibleNodes(p,true);
                 var pool=AccountInfo.Obj("PortPool");
                 if(pool!=null)
@@ -220,7 +219,7 @@ namespace RCFRP
                 multiple.Foreground=multi?White:Text;
                 AutomationProperties.SetItemStatus(single,multi?"":"已选");
                 AutomationProperties.SetItemStatus(multiple,multi?"已选":"");
-                planText.Text=SingleNodePlan?"当前套餐限 1 条隧道，仅支持单节点。":
+                planText.Text=SingleNodePlan?"套餐仅支持单节点。":
                     !possible?"至少两台同组可用节点才可选择多节点。":"";
                 planText.Visibility=planText.Text==""?Visibility.Collapsed:Visibility.Visible;
                 chosen.IntersectWith(available.Select(Endpoint));
@@ -252,7 +251,7 @@ namespace RCFRP
                 confirmNodes.Visibility=multi?Visibility.Visible:Visibility.Collapsed;
                 nodeSummary.Text=chosen.Count==0?"请选择节点":
                     chosen.Count==1?NodeTitle(first,ordinary):String.Join("、",available.Where(n=>chosen.Contains(Endpoint(n))).Select(n=>NodeTitle(n,ordinary)));
-                nodeDetail.Text=chosen.Count==0?"":(multi?"多节点":"单节点")+(choosePort?"":" · 公网端口 "+first.S("port"));
+                nodeContext=chosen.Count==0?"":choosePort?(multi?"多节点":"单节点"):"公网端口 "+first.S("port");
                 nodeDetail.Visibility=chosen.Count==0?Visibility.Collapsed:Visibility.Visible;
                 nodes.Children.Clear();
                 if(available.Count==0)
@@ -285,7 +284,7 @@ namespace RCFRP
                             card.BorderBrush=picked?Coal:Line;
                             card.Padding=new Thickness(16,13,16,13);
                             card.Content=V(Columns("* a",Right(T(label,16,Ink,true,true),8),
-                                picked?Flag("已选",Green):null),Below(Flag(state,health==null?Text:!health.B("Online")?Red:!health.B("Accepting")?Orange:Green),8));
+                                picked?Glyph("check",Green,20):null),Below(Flag(state,health==null?Text:!health.B("Online")?Red:!health.B("Accepting")?Orange:Green),8));
                             AutomationProperties.SetName(card,label+"，"+state+(picked?"，已选":""));
                             cards.Add(card);
                         }
@@ -300,7 +299,7 @@ namespace RCFRP
             domain.TextChanged+=delegate{consent.IsChecked=false;populate();};
             allow.TextChanged+=delegate{describe();};
             publicPort.TextChanged+=delegate{describe();};
-            var nodeFields=V(picker,summary,Below(preview,8));
+            var nodeFields=V(picker,summary);
             var form=V(imported?Gap(Note("已载入配置副本。核对入口和目标后，保存为暂停。",true),0,0,0,16):null,
                 nodeFields,Below(configuration,16));
             Func<string,Task> submit=async action=>
@@ -351,7 +350,7 @@ namespace RCFRP
             Dialog(editing?"编辑隧道":imported?"导入隧道配置":"新建隧道",form,
                 editing?"保存修改":activate?"保存并启用":"保存为暂停",
                 ()=>submit(activate?"create":"save"),"保存为暂停",activate?(Func<Task>)(()=>submit("save")):null,
-                picking?(FrameworkElement)single:name);
+                picking?(FrameworkElement)single:name,sideHelp:true);
             save=defaultButton;
             savePaused=Find<Button>(modal,"dialog.alt");
             populate();
@@ -396,7 +395,7 @@ namespace RCFRP
             foreach(var k in p.Values("Edges"))hosts.Children.Add(Below(Mono(k),6));
             var form=V(Field("服务名称",name),Below(Field("本机 "+Protocol(p)+" 端口",local),17),
                 Below(Help("仅在 127.0.0.1 监听。启用后，把本机应用连接到这个地址。")),
-                Below(T("访问入口",16,Ink,true),20),Below(Box(hosts,Paper,14),8),Below(Help(text)),
+                Below(Heading("访问入口",text,16),20),Below(Box(hosts,Paper,14),8),
                 Below(Note("只打开可信来源的访问文件。应用登录和访问权限仍由服务提供者负责。",true)));
             Func<string,Task> commit=async action=>
             {

@@ -166,11 +166,75 @@ namespace RCFRP
                 warning?Wash:Paper,14,null,7);
             return b;
         }
-        static FrameworkElement Field(string label,FrameworkElement control,string hint=null)
+        static Button Symbol(Button button,string icon)
+        {
+            button.Content=Glyph(icon,button.Foreground,19);
+            button.Width=40;
+            button.Padding=new Thickness(0);
+            button.ToolTip=AutomationProperties.GetName(button);
+            ToolTipService.SetInitialShowDelay(button,300);
+            return button;
+        }
+
+        Border editorHelp;
+        Action dismissHelp;
+
+        // The tunnel editor reserves the space beside its sheet for a single live explanation.
+        FrameworkElement Explain(FrameworkElement heading,string label,TextBlock text)
+        {
+            var body=Identify(Below(Box(text,Paper,10,null,6),6),"help.body."+label);
+            body.Visibility=Visibility.Collapsed;
+            var toggle=Identify(new Button{Style=(Style)FindResource("Quiet"),
+                Content=Glyph("info",Text,16),Padding=new Thickness(0),Width=28,MinHeight=28},
+                "help."+label,label+"说明");
+            toggle.ToolTip="查看"+label+"说明";
+            AutomationProperties.SetItemStatus(toggle,"已收起");
+            var line=Columns("* a",heading,Gap(toggle,4));
+            if(heading is TextBlock)line.HorizontalAlignment=HorizontalAlignment.Left;
+            var block=V(line,body);
+            Action<bool> mark=open=>{
+                body.Visibility=open?Visibility.Visible:Visibility.Collapsed;
+                toggle.Background=open?Cool:Brushes.Transparent;
+                toggle.ToolTip=(open?"收起":"查看")+label+"说明";
+                AutomationProperties.SetItemStatus(toggle,open?"已展开":"已收起");
+            };
+            Action hide=null;
+            hide=delegate{
+                mark(false);
+                if(dismissHelp!=hide)return;
+                dismissHelp=null;
+                ((StackPanel)body.Parent).Children.Remove(body);
+                editorHelp.Child=null;
+                editorHelp.Visibility=Visibility.Collapsed;
+                block.Children.Add(body);
+            };
+            toggle.IsVisibleChanged+=delegate{if(!toggle.IsVisible&&dismissHelp==hide)hide();};
+            toggle.Click+=delegate{
+                if(body.Visibility==Visibility.Visible){hide();return;}
+                if(editorHelp!=null)
+                {
+                    if(dismissHelp!=null)dismissHelp();
+                    block.Children.Remove(body);
+                    var close=Symbol(Btn("收起说明",hide,"Quiet",null,"help.close"),"close");
+                    var caption=T(label,19,Ink,true,true);
+                    editorHelp.Child=V(Columns("* a",caption,close),body);
+                    editorHelp.Visibility=Visibility.Visible;
+                    dismissHelp=hide;
+                }
+                mark(true);
+            };
+            return block;
+        }
+        FrameworkElement Heading(string label,string hint,double size=19)
+        {
+            return Explain(T(label,size,Ink,true),label,Help(hint));
+        }
+        FrameworkElement Field(string label,FrameworkElement control,string hint=null,TextBlock explanation=null)
         {
             var head=T(label,15,Ink,true);
             AutomationProperties.SetLabeledBy(control,head);
-            return V(head,Below(control,7),hint==null?null:Below(Help(hint),6));
+            var detail=explanation??(hint==null?null:Help(hint));
+            return V(detail==null?head:Explain(head,label,detail),Below(control,detail==null?7:4));
         }
         static TextBox Input(string text,string id,int limit=512)
         {
@@ -213,6 +277,7 @@ namespace RCFRP
             {"close","M5,5 L19,19 M19,5 L5,19"},
             {"refresh","M19,4 V10 H13 M19,10 C17,2 6,2 4,10 M5,20 V14 H11 M5,14 C7,22 18,22 20,14"},
             {"search","M16,16 L22,22 M18,10 A8,8 0 1 1 2,10 A8,8 0 1 1 18,10"},
+            {"swap","M3,7 H21 L17,3 M21,17 H3 L7,21"},
             {"copy","M7,7 H21 V21 H7 Z M3,16 V3 H16"},
             {"arrow","M4,12 H20 M13,5 L20,12 13,19"},
             {"check","M3,12 L9,18 21,5"},
@@ -244,7 +309,9 @@ namespace RCFRP
         Button MakeButton(string label,Func<Task> click,string kind,string icon,string id,bool async)
         {
             var button=Identify(new Button { Style=(Style)FindResource(kind),Content=label },id??label,label);
-            if(icon!=null)button.Content=H(Right(Glyph(icon,button.Foreground,18),8),T(label,15,button.Foreground,true));
+            if(icon=="edit"||(icon=="refresh"&&kind!="Accent")||icon=="swap")
+                Symbol(button,icon);
+            else if(icon!=null)button.Content=H(Right(Glyph(icon,button.Foreground,18),8),T(label,15,button.Foreground,true));
             button.Click+=async delegate
             {
                 if(busy)return;

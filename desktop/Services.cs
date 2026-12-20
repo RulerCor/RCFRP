@@ -127,15 +127,16 @@ namespace RCFRP
             var team=Select("publish.mode",modeNames,routeMode);
             if(SingleNodePlan)team.Items[2]=new ComboBoxItem{Content=modeNames[2]+"（套餐未开放）",IsEnabled=false};
             team.MinWidth=202;
-            team.ToolTip="Java 服务器默认端口会自动识别。其他服务可以明确选择发布方式。";
             var note=Help("");
+            var exposure=Help("");
             Action fill=null;
             fill=delegate
             {
                 list.Children.Clear();
+                exposure.Text=routeMode==2?"访客需安装 RCFRP":routeMode==1?"分流需开启游戏服转移":"启用后公开访问";
                 note.Text=routeMode==1?"只发一个地址，玩家无需安装 RCFRP。请先在服务器允许转移。":
                     routeMode==2?"专用 TCP 选路需要访客安装 RCFRP。Minecraft 请选择单地址。":
-                    "启用后将对外开放。默认识别 Java 的 25565 端口。限制来源请先点配置。";
+                    (routeMode==0?"自动识别 25565 端口的 Java 服务器。":"直接转发到本机应用。")+"如需限制来源，请先编辑配置。";
                 if(services==null){list.Children.Add(Card(Help("正在读取本机监听表…")));return;}
                 var matches=services.Where(s=>(protocolFilter==""||s.S("Protocol")==protocolFilter)&&(routeMode!=1&&routeMode!=2||s.S("Protocol")=="tcp")&&
                     Contains(TitleOf(s)+" "+s.S("Process")+" "+Target(s)+" "+s.S("Protocol"),serviceFilter)).ToList();
@@ -150,7 +151,7 @@ namespace RCFRP
                         Below(Help("可以预先填好配置，保留为暂停。等应用启动后再打开开关。")),
                         Below(Btn("预填端口 "+port,()=>Editor(Draft(entry),null,false,true),"Accent","add","prefill")))));
                 }
-                else if(matches.Count==0)list.Children.Add(Card(Help("没有找到匹配的服务。启动应用后点刷新，也可以直接搜索端口号。")));
+                else if(matches.Count==0)list.Children.Add(Card(Help("未找到服务，可手动填写端口。")));
             };
             proto.SelectionChanged+=delegate{
                 protocolFilter=filters[proto.SelectedIndex];
@@ -166,9 +167,8 @@ namespace RCFRP
             var input=Search("搜索进程或端口",serviceFilter,v=>{serviceFilter=v;serviceLimit=32;fill();});
             var searchLine=Columns("* 142",Right(WithHint(input,"搜索进程或端口")),proto);
             fill();
-            var controls=Card(V(Columns("* *",Right(Field("发布方式",team),16),Field("公网入口",edge)),
-                Below(Columns("a *",Right(Glyph("info",Text,18),10),note),14)),18);
-            var summary=Gap(Columns("* a",count,T("仅列出本机回环或通配监听",15,Text)),1,17,1,11);
+            var controls=Columns("* *",Right(Field("发布方式",team,explanation:note),16),Field("公网入口",edge));
+            var summary=Gap(Columns("* a",count,exposure),1,17,1,11);
             return V(controls,Below(searchLine,20),summary,Box(list,White,6,null,9));
         }
 
@@ -198,13 +198,13 @@ namespace RCFRP
             else
             {
                 string[] keys=p.Values("Edges");
-                detail=p.S("Mode")=="auto"?"Java 单地址，使用 "+keys.Length+" 个入口，玩家免安装":
+                detail=p.S("Mode")=="auto"?"Java 单地址 · "+keys.Length+" 个入口":
                     (p.S("Mode")=="balanced"?"客户端均衡   ":"公网   ")+keys[0]+(keys.Length>1?"  等 "+keys.Length+" 个入口":"");
-                go=RunBtn(p.S("Mode")=="auto"?"启用单地址":"一键启用",async ()=>{await SaveChange("create",p,s);},"Accent","bolt","fast."+Identity(s));
+                go=RunBtn("启用",async ()=>{await SaveChange("create",p,s);},"Accent",null,"fast."+Identity(s));
             }
             var hint=Help(detail,protect?Orange:Text);
             hint.ToolTip=detail;
-            var edit=Btn(existing!=null?"另建隧道":"配置",()=>Editor(p,s),"Button",null,"configure."+Identity(s));
+            var edit=Btn(existing!=null?"另建隧道":"配置",()=>Editor(p,s),"Button",existing==null?"edit":null,"configure."+Identity(s));
             var acts=H(go==null?edit:Right(edit,8),go);
             var view=narrow?Columns("* a",Right(V(body,Below(hint,9)),8),acts):
                 Columns("10* 12* a",Right(body,16),Right(hint,15),acts);

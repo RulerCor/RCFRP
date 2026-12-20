@@ -135,8 +135,8 @@ namespace RCFRP
         FrameworkElement StartupRow()
         {
             return startup==null?(FrameworkElement)Help(startupHint??"正在读取登录设置…",Text):
-                Columns("* a",Right(Help(autoStart?"登录 Windows 时在托盘启动，继续上次启用的隧道。":"已关闭登录启动，打开客户端时继续上次启用的隧道。")),
-                    RunBtn(autoStart?"关闭登录启动":"开启登录启动",SetStartup,"Button",null,"startup"));
+                Columns("* a",T("登录时启动",15,Text),
+                    RunBtn(autoStart?"已开启":"已关闭",SetStartup,"Button",null,"startup"));
         }
     }
 }

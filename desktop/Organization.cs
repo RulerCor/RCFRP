@@ -164,7 +164,7 @@ namespace RCFRP
         {
             if(!Account.B("Admin"))return Note("当前账号无管理权限。");
             actions.Children.Add(Right(RunBtn("导出邀请",SaveInvitation,"Button","folder","admin.invite")));
-            actions.Children.Add(RunBtn("刷新成员",ReadMembers,"Accent","refresh","admin.refresh"));
+            actions.Children.Add(RunBtn("刷新成员",ReadMembers,"Button","refresh","admin.refresh"));
             if(adminData==null)return Card(Help("正在核实组织权限并读取成员…"));
             var plans=adminData.Obj("Plans");
             var members=adminData.Rows("Users").OrderBy(u=>u.B("Disabled")?2:u.B("Approved")?1:0).ToList();

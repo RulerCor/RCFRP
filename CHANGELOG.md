@@ -1,3 +1,19 @@
+# RCFRP v0.9.1
+
+## Windows 界面精简
+
+- 隧道详情优先显示可分享的地址。多节点均衡和 Minecraft Java 单地址隧道的入口全部就绪后，可展开「连接详情」查看各线路状态。
+- 新建或编辑隧道时，点击字段旁的 ⓘ 查看说明。切换协议时说明会同步更新，按 Esc 可先收起说明，保留当前输入。
+- 编辑、刷新和复制地址改用图标，悬停可查看用途。复制域名、导出配置和归档保留文字。
+- 隧道配置和网络协议保持兼容，使用 v0.9.0 的 Hub 和中继无需为这次界面更新升级。
+
+## Windows interface
+
+- Tunnel details put the address to share first. For balanced TCP and Minecraft Java single-address tunnels, expand connection details to inspect individual routes once all entries are ready.
+- Select ⓘ beside a field to read help alongside the tunnel editor. The explanation follows the selected protocol. Press Esc to dismiss it without losing the draft.
+- Edit, refresh and copy-address buttons now use icons with tooltips. Copying a domain, exporting a configuration and archiving a tunnel retain distinct labels.
+- Existing profiles and network protocols remain compatible. Hubs and relays running v0.9.0 do not need an upgrade for these desktop changes.
+
 # RCFRP v0.9.0
 
 ## Windows 桌面工作台

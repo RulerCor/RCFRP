@@ -90,10 +90,10 @@ namespace RCFRP
             Notify("已复制");
             var pending=button.Tag as DispatcherTimer;
             if(pending!=null){pending.Stop();pending.Start();return;}
-            string original=button.Content as string;
+            var original=button.Content;
             if(original!=null)
             {
-                button.Content=H(Right(Glyph("check",Ink,16),4),T("完成",14,Ink,true));
+                button.Content=original is string?(object)"已复制域名":Glyph("check",Green,19);
                 var reset=new DispatcherTimer {Interval=TimeSpan.FromMilliseconds(1600)};
                 button.Tag=reset;
                 reset.Tick+=delegate{button.Content=original;button.Tag=null;reset.Stop();};

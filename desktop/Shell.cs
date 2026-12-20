@@ -156,6 +156,7 @@ namespace RCFRP
                 if(e.Key==Key.Escape){
                     var open=Keyboard.FocusedElement as ComboBox;
                     if(open!=null&&open.IsDropDownOpen)open.IsDropDownOpen=false;
+                    else if(dismissHelp!=null)dismissHelp();
                     else CloseDialog();
                     e.Handled=true;
                 }
@@ -252,7 +253,7 @@ namespace RCFRP
         {
             strip.Background=White;
             feedback.Foreground=Text;
-            feedback.Text="关闭窗口后，隧道继续在托盘运行";
+            feedback.Text="";
             feedback.ToolTip="Ctrl + N 新建隧道    Ctrl + O 导入文件    Ctrl + F 搜索    F5 刷新";
             footerAction.Text=data!=null&&Revision>0?"配置版本  "+Revision:"";
         }
@@ -288,10 +289,10 @@ namespace RCFRP
                 b.ToolTip=label+"    Ctrl + "+(i+1);
                 AutomationProperties.SetItemStatus(b,current?"当前页":"");
                 b.Padding=new Thickness(compact?8:13,6,compact?8:13,6);
-                var text=T(compact?Tabs[i]:label,15,color,current);
+                var text=T(Tabs[i],15,color,current);
                 var marker=Update.S("Phase");
                 bool available=key=="settings"&&(marker=="waiting"||marker=="available"||marker=="ready");
-                b.Content=H(Right(Glyph(key,color,18),compact?5:8),text,available?Gap(Dot(Orange),5):null);
+                b.Content=H(text,available?Gap(Dot(Orange),5):null);
                 var tab=new Grid{Height=shortWindow?54:66};
                 tab.Children.Add(b);
                 if(current)
@@ -302,9 +303,8 @@ namespace RCFRP
                 }
                 nav.Children.Add(tab);
             }
-            var open=Btn("导入文件",Browse,"Button","import","import");
+            var open=Symbol(Btn("导入文件",Browse,"Button",null,"import"),"import");
             open.ToolTip="导入组织接入、访问文件或隧道配置    Ctrl + O";
-            if(compact){open.Content=Glyph("import",Ink,19);open.Width=42;open.Padding=new Thickness(0);}
             menu.Child=Gap(Columns("a * a",Right(word,compact?14:36),nav,open),Pad,0,Pad);
             var mark=navMarker;
             if(!Double.IsNaN(previous)&&mark!=null&&Motion)
@@ -465,8 +465,10 @@ namespace RCFRP
         }
 
         void Dialog(string title,FrameworkElement contents,string submit,Func<Task> commit,
-            string alternative=null,Func<Task> secondary=null,FrameworkElement first=null,bool decision=false)
+            string alternative=null,Func<Task> secondary=null,FrameworkElement first=null,bool decision=false,bool sideHelp=false)
         {
+            if(dismissHelp!=null)dismissHelp();
+            editorHelp=null;
             refreshEditor=null;
             if(modal==null)
             {
@@ -509,6 +511,20 @@ namespace RCFRP
             };
             KeyboardNavigation.SetTabNavigation(frame,KeyboardNavigationMode.Cycle);
             KeyboardNavigation.SetControlTabNavigation(frame,KeyboardNavigationMode.Cycle);
+            if(sideHelp)
+            {
+                editorHelp=Box(null,White,16,null,10);
+                editorHelp.Visibility=Visibility.Collapsed;
+                editorHelp.VerticalAlignment=VerticalAlignment.Center;
+                editorHelp.HorizontalAlignment=HorizontalAlignment.Right;
+                overlay.Children.Add(editorHelp);
+                var rail=editorHelp;
+                overlay.SizeChanged+=delegate{
+                    frame.Width=Math.Max(444,Math.Min(638,overlay.ActualWidth-304));
+                    rail.Width=Math.Max(180,Math.Min(360,overlay.ActualWidth-frame.Width-62));
+                    rail.Margin=new Thickness(0,0,frame.Width+36,0);
+                };
+            }
             overlay.Children.Add(frame);
             layer.IsHitTestVisible=false;
             window.Children.Add(overlay);
@@ -535,6 +551,8 @@ namespace RCFRP
         void CloseDialog()
         {
             if(modal==null)return;
+            if(dismissHelp!=null)dismissHelp();
+            editorHelp=null;
             window.Children.RemoveAt(1);
             modal=null;
             refreshEditor=null;

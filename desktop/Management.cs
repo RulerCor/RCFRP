@@ -92,7 +92,7 @@ namespace RCFRP
         FrameworkElement Archive(StackPanel actions)
         {
             actions.Children.Add(Btn("导入配置",Browse,"Button","import"));
-            var archived=V(T("本机存档",20,Ink,true),Below(Help("取回后隧道默认暂停。"),6));
+            var archived=V(Heading("本机存档","取回后隧道默认暂停。",20));
             var old=Profiles.Where(p=>p.B("Archived")).ToList();
             var networks=data.Rows("archives");
             if(old.Count==0&&networks.Count==0)
@@ -105,7 +105,7 @@ namespace RCFRP
                 archived.Children.Add(TableRow(Columns("* a",Right(V(T(item.S("Name"),17,Ink,true,true),
                     Below(Help(Mode(item)),4),Below(Mono(Target(item)),4))),
                     RunBtn("取回隧道",async ()=>{await SaveChange("unarchive",new Map{{"ID",item.S("ID")}});},"Button",null,"restore."+item.S("ID")))));
-            var history=V(T("配置历史",20,Ink,true),Below(Help("保留最近 50 版。恢复时会还原该版本的启用状态。"),6));
+            var history=V(Heading("配置历史","保留最近 50 版。恢复时会还原该版本的启用状态。",20));
             history.Children.Add(Below(Box(Columns("a *",Right(Badge("当前  "+Revision,Ink,Yellow),14),
                 V(T(Current.S("Reason"),16,White,true,true),Below(Mono(When(Current),15,White),5))),Coal,16,null,7),16));
             foreach(var item in data.Rows("history"))
@@ -164,7 +164,7 @@ namespace RCFRP
             var term=Search("搜索入口或消息",eventTerm,v=>{eventTerm=v;fill();});
             fill();
             var tools=Columns("* a a",Right(WithHint(term,"搜索入口或消息"),24),Right(warnings,24),count);
-            return V(tools,Below(Card(list,6),14),Below(Help("仅保留本次运行最近 64 条变化和汇总。不会记录访客 IP、请求内容、文件路径或密钥。")));
+            return V(Explain(tools,"运行记录",Help("保留本次运行最近 64 条记录。不会记录访客 IP、请求内容、文件路径或密钥。")),Below(Card(list,6),14));
         }
 
         static readonly Dictionary<string,string> Phases=new Dictionary<string,string>{
@@ -235,14 +235,12 @@ namespace RCFRP
                 pending&&phase!="skipped"?RunBtn("跳过此版",()=>UpdateAction("skip")):null);
             if(controls.Children.Count!=0)card.Children.Add(Below(controls,15));
             if(pending&&Update.S("Notes")!="")
-                card.Children.Add(Below(Help(Update.S("Notes"))));
-            var preferences=V(Columns("* a",T("更新策略",19,Ink,true),installing?null:Btn("修改设置",PolicyDialog,"Button","edit","policy")),
+                card.Children.Add(Below(Heading("更新内容",Update.S("Notes"),16)));
+            var preferences=V(Columns("* a",Heading("更新策略","仅安装通过签名和哈希校验的更新。自动模式每 6 小时检查，空闲 60 秒后升级。启动失败会自动回滚。"),installing?null:Btn("修改设置",PolicyDialog,"Button","edit","policy")),
                 Below(SettingValue("安装方式",PolicyLabels[idx])),
                 SettingValue("更新通道",policy.S("Channel")=="preview"?"预览版":"稳定版"),
-                SettingValue("下载来源",policy.S("Source")==""?"官方源":"组织镜像"),
-                Below(Help("仅安装通过签名和哈希校验的更新。自动模式每 6 小时检查，空闲 60 秒后升级。新版本启动检查失败时自动恢复上一版。")));
-            var tray=V(T("窗口与托盘",19,Ink,true),Below(StartupRow(),18),
-                Below(Help("关闭窗口后，左键点击托盘图标重新打开，右键管理隧道或退出。")),
+                SettingValue("下载来源",policy.S("Source")==""?"官方源":"组织镜像"));
+            var tray=V(Heading("窗口与托盘","关窗后隧道继续运行。左键点击托盘图标重新打开，右键管理隧道或退出。登录启动会在后台恢复上次启用的隧道。"),Below(StartupRow(),18),
                 Gap(Rule(),0,18,0,18),T("键盘快捷键",18,Ink,true),
                 Below(SettingValue("新建隧道","Ctrl + N")),SettingValue("导入文件","Ctrl + O"),
                 SettingValue("搜索","Ctrl + F"),SettingValue("刷新","F5"));

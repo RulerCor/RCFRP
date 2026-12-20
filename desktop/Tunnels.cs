@@ -196,11 +196,11 @@ namespace RCFRP
                         Flow(login,Btn("打开组织邀请",Browse,"Button","import","welcome.join")));
                     var create=archived?Entry("archive","取回网络","取回后隧道会保持暂停。",Btn("前往存档",()=>Navigate("archive"))):
                         Entry("server","使用自己的服务器","已有独立网络可直接导入 .rcfrp 文件。",Btn("自建网络",OrganizationSetup,"Button","add","welcome.create"));
-                    var visit=Entry("link","访问他人的服务","只有 .rcroute 文件需要导入。普通地址直接填入应用，Minecraft 玩家无需安装客户端。",
+                    var visit=Entry("link","访问他人的服务","普通地址直接填入应用。",
                         Btn("导入访问文件",Browse,"Button","folder","welcome.visit"));
                     return V(start,Below(Box(V(create,visit),White,8,null,10),18));
                 }
-                return V(TunnelNetwork(),Below(Empty("发布你的第一个服务","先选择这台电脑上运行的程序。启用后会返回这里，你可以查看状态、暂停隧道或复制访问地址。",
+                return V(TunnelNetwork(),Below(Empty("发布你的第一个服务","选择本机应用，获取公网地址。",
                     Flow(PublishButton())),14));
             }
             var list=new StackPanel();
@@ -230,7 +230,7 @@ namespace RCFRP
                         if(stacked)detail.BringIntoView(new Rect(0,0,1,180));
                     }),0,0,0,2));
                 }
-                if(shown.Count==0)list.Children.Add(Card(Help("没有找到匹配的隧道。可以搜索名称、协议、地址或端口。")));
+                if(shown.Count==0)list.Children.Add(Card(Help("未找到匹配的隧道。")));
                 bool multi=shown.Count>0&&Selected.B("Enabled")&&Selected.Values("Edges").Length>1;
                 bool chartInDetails=multi&&(stacked||shown.Count>3);
                 if(multi&&!chartInDetails)list.Children.Add(Distribution(Selected));
@@ -245,11 +245,11 @@ namespace RCFRP
 
         Button PublishButton(string style="Accent")
         {
-            return Btn("发布本机服务",()=>Navigate("apps"),style,"add","start");
+            return Btn("发布服务",()=>Navigate("apps"),style,"add","start");
         }
         Button NetworkSettingsButton()
         {
-            return Btn("接入与中继",()=>Navigate("network"),"Button","network","tunnels.network");
+            return Symbol(Btn("接入与中继",()=>Navigate("network"),"Button",null,"tunnels.network"),"network");
         }
         string NetworkName()
         {
@@ -313,12 +313,14 @@ namespace RCFRP
             string state=StateText(p,out color);
             var name=T(p.S("Name"),17,Ink,true);
             name.ToolTip=p.S("Name");
-            var mode=T(Mode(p),14,Text,true);
+            var mode=T(Mode(p),15,Ink,true);
             var select=Btn(p.S("Name"),pick,"Quiet",null,"select."+p.S("ID"));
             select.Padding=new Thickness(14,11,5,11);
             AutomationProperties.SetItemStatus(select,(selectedNow?"当前隧道，":"")+state+"，"+Mode(p)+"，"+Target(p));
             select.HorizontalContentAlignment=HorizontalAlignment.Stretch;
-            var dest=Mono(Target(p),15,Text);
+            string target=Target(p);
+            var dest=Mono(target.StartsWith("127.0.0.1:")?target.Substring("127.0.0.1".Length):target,15,Ink);
+            dest.ToolTip=target;
             select.Content=V(Columns("* a",Right(name,5),Flag(state,color)),
                 Below(Columns("a *",Right(mode,compact?6:11),dest),7));
             var toggle=RunBtn(on?"暂停":"启用",async ()=>{await SaveChange(on?"stop":"start",new Map{{"ID",p.S("ID")}});},
@@ -349,55 +351,60 @@ namespace RCFRP
         {
             Button b=null;
             b=Btn(label,()=>CopyText(value,b),style,null,"copy."+value);
-            b.Padding=new Thickness(10,4,10,4);
-            b.MinHeight=36;
-            b.MinWidth=label.Length>3?88:74;
+            if(label=="复制域名"){b.Width=100;b.Padding=new Thickness(6,4,6,4);}
+            else Symbol(b,"copy");
             AutomationProperties.SetName(b,label+" "+value);
-            b.ToolTip="复制  "+value;
+            b.ToolTip=label+"  "+value;
             return b;
         }
         FrameworkElement Details(Map p)
         {
             var detail=new StackPanel();
             bool enabled=p.B("Enabled"),visitor=Visitor(p),shared=p.S("Mode")=="balanced",game=p.S("Mode")=="auto";
-            var header=T(p.S("Name"),22,Ink,true,true);
+            bool standalone=narrow||Profiles.Count(q=>!q.B("Archived")&&q.S("Name")==p.S("Name"))>1;
+            var header=T(standalone?p.S("Name"):visitor?"本机访问":game?"玩家地址":shared?"客户端均衡入口":Web(p)?"访问地址":"公网入口",22,Ink,true,true);
             bool special=IsSpecial(p);
             var primary=special?RunBtn(enabled?"暂停":"一键启用",async delegate{
                 await SaveChange(enabled?"stop":"start",new Map{{"ID",p.S("ID")}});
             },enabled?"Button":"Accent","bolt","special.toggle"):Btn("编辑",()=>Edit(p),"Button","edit","edit");
-            detail.Children.Add(Columns("* a",Right(header,6),primary));
+            FrameworkElement detailTitle=header;
             if(narrow)detail.Children.Add(Below(Btn("返回列表",()=>{
                 var row=Find<Button>(layer,"select."+selected);
                 if(row!=null){row.Focus();row.BringIntoView();}
             },"Quiet","back","list.back"),5));
+            var localInfo=V();
             if(!visitor)
             {
                 var local=Local(p);
                 var state=Flag(local==true?"本机正在监听":local==false?"本机端口未监听":"需确认目标",
                     local==true?Green:local==false?Orange:Text);
-                detail.Children.Add(Below(Columns("a * a",Right(Glyph("monitor",Text,18)),Right(Address(Target(p)),8),state),10));
+                localInfo.Children.Add(Columns("a * a",Right(Glyph("monitor",Text,18)),Right(Address(Target(p)),8),state));
                 string sources=Allow(p);
-                detail.Children.Add(Below(Help((sources=="所有来源"?"允许所有来源":"允许来源   "+sources)+
+                localInfo.Children.Add(Below(Help((sources=="所有来源"?"允许所有来源":"允许来源   "+sources)+
                     (p.S("Proxy")==""?"":"    PROXY protocol "+p.S("Proxy"))),6));
             }
-            else detail.Children.Add(Below(T(Mode(p),15,Text),6));
-            detail.Children.Add(Gap(Rule(),0,14,0,14));
+            else detail.Children.Add(Below(Heading(Mode(p),p.S("Mode")=="access-balanced"?"发布端协调新连接，仍需登录目标应用。":
+                UDP(p)?"同一来源使用同一入口，空闲后重新选路。":"按会话数、速率和连接耗时选路，已有连接保持原线路。",15),6));
             var entries=p.Values("Edges");
             if(visitor)
             {
                 if(enabled&&Bound(p))
                     detail.Children.Add(Columns("* a",Mono(Target(p),18),CopyButton(Target(p),"复制地址")));
                 else detail.Children.Add(Note(enabled?"端口被占用或无法监听。请编辑本机端口。":"启用后，可在本机访问这个地址。",enabled));
-                detail.Children.Add(Below(Help(p.S("Mode")=="access-balanced"?"发布端协调新连接。访问文件固定了发布端证书，应用登录依然需要。":
-                    UDP(p)?"相同来源的 UDP 数据使用同一入口，空闲后重新选路。":"按会话数、速率和连接耗时选路，已有连接保留原线路。"),10));
             }
             else
             {
                 bool available=Active(p).Count>0;
-                detail.Children.Add(T(game?"发给玩家的服务器地址":shared?"客户端均衡入口":!Web(p)?"公网入口":"访问地址",16,Ink,true));
-                if(!enabled)detail.Children.Add(Below(Help(special?"已保留专属入口。请在开服电脑上启用，旧客户端需先退出。":"隧道已暂停，可在列表中启用。"),8));
-                else if(!HasIdentity(p))detail.Children.Add(Below(Note("本机发布证书不可用，请从备份恢复证书目录。",true)));
-                else if(!available)detail.Children.Add(Below(Note("正在申请入口。若持续失败，请检查中继是否启动、端口授权或其他客户端占用。",true)));
+                string heading=game?"玩家地址":shared?"客户端均衡入口":Web(p)?"访问地址":"公网入口";
+                string hint=game?"玩家在多人游戏中添加此地址即可。域名依赖 sslip.io。多节点分流需在游戏服设置 accepts-transfers=true 并重启游戏服。":
+                    shared?"对方需用 RCFRP 打开访问文件，再把应用连接到本机地址。":
+                    Web(p)?"将域名解析到对应的中继地址。":"将公网地址填入应用即可连接。临时域名依赖 sslip.io。";
+                if(special)hint+=" 专属入口仅在当前设备启用，暂停后仍保留。";
+                if(standalone)detail.Children.Add(Heading(heading,hint,16));
+                else detailTitle=Explain(header,heading,Help(hint));
+                if(!enabled&&special)detail.Children.Add(Below(Help("请先退出旧客户端，再在开服电脑上启用。"),8));
+                if(enabled&&!HasIdentity(p))detail.Children.Add(Below(Note("本机发布证书不可用，请从备份恢复证书目录。",true)));
+                else if(enabled&&!available)detail.Children.Add(Below(Note("正在申请入口。请检查中继状态和端口占用。",true)));
                 if(game)
                 {
                     if(enabled&&available)
@@ -406,19 +413,13 @@ namespace RCFRP
                         string address=first.S("player");
                         var player=T(address,17,Ink,true,true);
                         var copyPlayer=CopyButton(address,"复制玩家地址","Accent");
-                        detail.Children.Add(Below(Box(compact?(FrameworkElement)V(player,Below(copyPlayer,9)):
-                            Columns("* a",Right(player),copyPlayer),Paper,12,null,7),10));
+                        detail.Children.Add(Below(Box(Columns("* a",Right(player),copyPlayer),Paper,12,null,7),10));
                         if(entries.Length>0&&Endpoint(first)!=entries[0])
                             detail.Children.Add(Below(Note("首入口离线。这里显示的是备用地址，之前发出的地址暂时无法自动切换。",true),9));
                     }
-                    detail.Children.Add(Below(Help("玩家在多人游戏中添加地址即可，无需安装 RCFRP。域名依赖 sslip.io。"),9));
-                    detail.Children.Add(Below(Help(!enabled&&special?"首次使用请检查服务端是否允许转移。已开启即可直接启用。":
-                        Active(p).Count>1?"登录时自动分配入口。请确认 accepts-transfers=true 并在修改后重启游戏服。":"当前无法分流。至少需要两个已注册的入口。",
-                        Active(p).Count>1||!enabled?Text:Orange),8));
-                    detail.Children.Add(Below(Btn("检查服务器设置",MinecraftSettings,"Button",null,"mc.properties"),9));
+                    if(enabled&&available&&Active(p).Count<2)
+                        detail.Children.Add(Below(Help("仅一个入口在线，暂不分流。",Orange),8));
                 }
-                else if(shared)detail.Children.Add(Below(Help("请把访问文件发给使用者。对方用 RCFRP 打开，再把应用连到本机地址。"),9));
-                else if(Web(p))detail.Children.Add(Below(Help("域名需解析到对应的中继地址。"),8));
                 if(p.B("AutoTLS"))detail.Children.Add(Below(Help(data.Obj("certificates").S(p.S("Domain"),"等待首次 HTTPS 访问以申请证书。")),6));
                 if(enabled&&Web(p)&&available)
                 {
@@ -426,8 +427,11 @@ namespace RCFRP
                         detail.Children.Add(Below(Columns("* a",Right(Address(url),7),CopyButton(url)),9));
                 }
             }
+            var settings=game?Symbol(Btn("检查服务器设置",MinecraftSettings,"Button",null,"mc.properties"),"settings"):null;
+            detail.Children.Insert(0,Gap(Columns("* a",Right(detailTitle,6),H(settings==null?null:Right(settings,8),primary)),0,0,0,8));
             if(!visitor&&enabled&&HasIdentity(p)&&entries.Length<=64&&(shared||p.S("Mode")=="tcp"||UDP(p)))
-                detail.Children.Add(Below(RunBtn("生成访问文件",()=>Share(p),shared?"Accent":"Button","import","share"),14));
+                detail.Children.Add(Below(RunBtn("生成访问文件",()=>Share(p),shared?"Accent":"Button",null,"share"),10));
+            var routes=V();
             foreach(string k in entries)
             {
                 string key=k;
@@ -464,17 +468,24 @@ namespace RCFRP
                 {
                     string free="rcfrp."+n.S("edge").Replace('.','-')+".sslip.io"+(label==n.S("edge")?"":":"+n.S("port"));
                     var dns=CopyButton(free,"复制域名");
-                    dns.ToolTip=free+"  ·  sslip.io 临时解析，依赖第三方 DNS。";
+                    dns.ToolTip="复制域名  "+free+"  ·  sslip.io 临时解析，依赖第三方 DNS。";
                     buttons=H(Right(dns,6),copy);
                 }
                 var addressLine=Address(label);
-                detail.Children.Add(Below(Columns("* a",Right(V(addressLine,Below(stats,4)),10),buttons),13));
+                routes.Children.Add(Below(Columns("* a",Right(V(addressLine,Below(stats,4)),10),buttons),13));
             }
-            detail.Children.Add(Gap(Rule(),0,17,0,10));
-            if(special)detail.Children.Add(Help("专属隧道随账号接入，仅在当前设备启用。暂停后入口仍为你保留。"));
-            else detail.Children.Add(Flow(visitor?null:Btn("导出配置",()=>Export(p),"Quiet","export","export"),
+            if((game||shared)&&enabled&&entries.Length>1&&Active(p).Count==entries.Length)
+                detail.Children.Add(Below(new Expander{Header="连接详情",Content=routes},14));
+            else detail.Children.Add(routes);
+            if(!visitor)
+            {
+                detail.Children.Add(Gap(Rule(),0,16,0,14));
+                detail.Children.Add(localInfo);
+            }
+            if(!special)detail.Children.Add(Gap(Rule(),0,17,0,10));
+            if(!special)detail.Children.Add(Flow(visitor?null:Btn("导出配置",()=>Export(p),"Quiet",null,"export"),
                 Btn("归档",()=>Confirm("归档隧道","「"+p.S("Name")+"」将暂停接受新连接。配置移入存档，可随时取回。","归档",
-                    async ()=>{await SaveChange("archive",new Map{{"ID",p.S("ID")}});}),"Quiet","archive","archive")));
+                    async ()=>{await SaveChange("archive",new Map{{"ID",p.S("ID")}});}),"Quiet",null,"archive")));
             var frame=Card(detail,compact?14:20);
             frame.VerticalAlignment=VerticalAlignment.Top;
             return frame;

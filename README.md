@@ -9,7 +9,7 @@ Run a distributed relay network on your own Linux machines. Publishers sign in w
 ## 开始使用 / Start here
 
 1. **管理员**　在「账号与用量 → 搭建组织」创建独立部署包。按[组织部署指南](docs/organization.md)安装各节点。只向发布者分发 `organization.rcorg`。
-2. **发布者**　将邀请与 Windows x64 安装器放在同一目录，或直接把邀请拖进客户端。核对组织后点「登录并接入」，或在「账号与用量」先登录 GitHub，稍后再接入。首次在 GitHub 官方页确认，Windows 加密保存登录凭证。接入信任同一登录服务的组织时自动识别数字身份。获批后在「隧道」点击「发布本机服务」，按进程或端口选择程序。Windows 需要 .NET Framework 4.8。
+2. **发布者**　将邀请与 Windows x64 安装器放在同一目录，或直接把邀请拖进客户端。核对组织后点「登录并接入」，或在「账号与用量」先登录 GitHub，稍后再接入。首次在 GitHub 官方页确认，Windows 加密保存登录凭证。接入信任同一登录服务的组织时自动识别数字身份。获批后在「隧道」点击「发布服务」，按进程或端口选择程序。Windows 需要 .NET Framework 4.8。
 3. **一键启用**　确认可以公开后再启用。快捷隧道默认接受所有来源，敏感服务请先点「配置」，限制来源并启用应用自身的认证与加密。应用未启动时也能预填端口并保存为暂停。关闭窗口后程序留在托盘。
 4. **访问者**　使用发布者复制的地址，在原应用里直接连接。组织登录仅用于管理网络和发布服务。请从其他网络实际验证目标应用。
 
@@ -22,12 +22,12 @@ Run a distributed relay network on your own Linux machines. Publishers sign in w
 
 | 方式 / Mode | 发布者 / Host | 访问者 / Visitor |
 | --- | --- | --- |
-| Minecraft Java 单地址 | 自动识别 Java 的 25565 或手选此模式，确认开启转移，点击「复制玩家地址」。 Choose Java single address, enable transfers and copy the address. | 在「多人游戏 → 添加服务器」粘贴地址即可。 Paste the same address in Multiplayer. No RCFRP installation or GitHub login. |
+| Minecraft Java 单地址 | 自动识别 Java 的 25565 或手选此模式，确认开启转移，点击玩家地址旁的复制图标。 Choose Java single address, enable transfers and copy the address. | 在「多人游戏 → 添加服务器」粘贴地址即可。 Paste the same address in Multiplayer. No RCFRP installation or GitHub login. |
 | TCP、UDP、网站 / Direct | 复制已注册的入口地址或网站链接。 Copy a registered address or URL. | 直接连接该入口。 Use the original application. |
 | 客户端均衡 TCP / Coordinated TCP | 选两个以上入口，导出 `.rcroute`。 Select two or more endpoints and export a route file. | 此可选模式需要 RCFRP 0.4.0+。 This optional mode requires RCFRP 0.4.0+ on both sides. |
 | 访客选路 / Local selection | 普通 TCP 或 UDP 也可导出访问文件。 Ordinary TCP and UDP can also export route files. | RCFRP 按本机观测到的负载和耗时选路。 RCFRP selects a path using local observations. |
 
-Java 协议 766–775 可在新登录时按入口下行速率、活动会话和预留名额自动分流。服主可通过「检查服务器设置」备份并启用 `accepts-transfers=true`，重启游戏服生效。继续使用正版验证和白名单。其他协议版本留在首入口。每条连接使用一条线路。自动生成的 `sslip.io` 地址依赖第三方 DNS，首入口离线时需要改发备用地址。[单地址说明](docs/organization.md#java)
+Java 协议 766–775 可在新登录时按入口下行速率、活动会话和预留名额自动分流。服主可通过玩家地址区的设置图标备份并启用 `accepts-transfers=true`，重启游戏服生效。继续使用正版验证和白名单。其他协议版本留在首入口。每条连接使用一条线路。自动生成的 `sslip.io` 地址依赖第三方 DNS，首入口离线时需要改发备用地址。[单地址说明](docs/organization.md#java)
 
 Java protocol versions 766–775 can transfer new logins based on downstream load, active sessions and pending reservations. Back up and enable `accepts-transfers=true` in the host tool, then restart the game server. Keep online authentication and an allowlist. Other versions stay on the first relay. Each connection uses one path. Generated `sslip.io` names depend on third-party DNS. If the initial relay fails, distribute a replacement address.
 

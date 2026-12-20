@@ -85,6 +85,9 @@ func (r *router) installManagedEdges() {
 		for _, v := range grants {
 			b := cluster.Bind{ID: v.ID, Protocol: v.Protocol, Port: v.Port}
 			for i, node := range a.Network.Nodes {
+				if mask := a.status.OwnerJavaNodes; cluster.IsOwnerJava(v.ID) && mask != 0 && mask&(uint64(1)<<i) == 0 {
+					continue
+				}
 				key := fmt.Sprintf("%s:%d", node.Host, v.Port)
 				if used[key] != nil {
 					continue
@@ -223,6 +226,26 @@ func (r *router) managedUDP(ctx context.Context, n *edge, c net.Conn, peer netip
 	}
 }
 
+// A free managed port doesn't need to be represented by a live edge until the
+// Hub commits it. Existing static edges and assigned ports still take priority.
+func (r *router) profileEdge(key string) *edge {
+	if i := slices.IndexFunc(r.nodes, func(n *edge) bool { return n.key() == key }); i >= 0 {
+		return r.nodes[i]
+	}
+	scope := r.scopeLocked()
+	a := r.org
+	address, err := netip.ParseAddrPort(key)
+	if scope == "" || err != nil || !a.status.PortPool.Available(int(address.Port())) {
+		return nil
+	}
+	for i, node := range a.Network.Nodes {
+		if address.Addr().String() == node.Host {
+			return &edge{group: scope, host: node.Host, port: int(address.Port()), managed: &managedSlot{index: i}}
+		}
+	}
+	return nil
+}
+
 func (r *router) deriveScope(p *profile) error {
 	if p.visitor() {
 		p.Scope = ""
@@ -231,11 +254,10 @@ func (r *router) deriveScope(p *profile) error {
 	scope := ""
 	var port int
 	for i, k := range p.Edges {
-		j := slices.IndexFunc(r.nodes, func(n *edge) bool { return n.key() == k })
-		if j < 0 {
+		n := r.profileEdge(k)
+		if n == nil {
 			return errors.New("入口不可用，请刷新或重新登录组织")
 		}
-		n := r.nodes[j]
 		if n.managed == nil {
 			if scope != "" {
 				return errors.New("请使用同一组织的入口")

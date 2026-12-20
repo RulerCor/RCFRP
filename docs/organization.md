@@ -13,7 +13,7 @@
 4. 启用后会回到「隧道」并选中对应的隧道。核对注册结果和本机监听状态，再复制地址。需要更换接入文件或查看中继时，打开「接入与中继」。公开前还需检查云防火墙、主机防火墙、应用认证及外部访问。公网侧流量的加密取决于应用，HTTP 或普通游戏协议不会自动变成 HTTPS。
 5. 「账号与用量」显示当前身份、额度和占用。暂停保留端口与名额，归档后释放。设备丢失后可在新设备登录，确认释放原设备的名额。旧端口有可能被重新分配，请停止传播过期地址。
 
-手动新建隧道时，先选节点，再填写名称和本机端口。Hub 自动提供可分配的公网端口。点击「更换节点」可保留表单内容，来源限制与 PROXY protocol 在「高级设置」中。套餐限一条隧道时仅支持单节点。支持多节点的套餐可为同一条隧道选同组中继。
+手动新建隧道时，先从按地区分组的列表选节点。节点卡片显示地区和连接状态。表单里会显示组织的公网端口范围，可以手动输入，或点击「随机空闲端口」从 Hub 最新返回的空闲端口里挑选。公网端口在组织内共用，多节点隧道在每台节点使用同一个端口。Hub 在保存时确认并占用端口。如果另一条隧道先占用了同一端口，刷新后重选即可。点击「更换节点」可保留表单内容，来源限制与 PROXY protocol 在「高级设置」中。套餐限一条隧道时仅支持单节点。支持多节点的套餐可为同一条隧道选同组中继。
 
 ### 在桌面端保存账号
 
@@ -82,11 +82,23 @@ printf '%s' '{"Action":"refresh"}' | ./rcfrp -ctl organization
 
 ### 可选的 Hub 设置
 
+可以在 Hub 的 `node.json` 顶层添加 `Locations`，以 `Network.Nodes` 的顺序从 `0` 开始标注节点。缺省时桌面端使用通用节点名称。添加中继时，将它追加到现有节点列表末尾，沿用已有节点的顺序、地址和固定证书。新版桌面端在组织登录后从 Hub 获取追加的节点，已发出的邀请继续可用。
+
+```json
+{
+  "Locations": {
+    "0": {"Category": "中国大陆", "Region": "上海 1"},
+    "1": {"Category": "中国大陆", "Region": "上海 2"},
+    "2": {"Category": "中国香港", "Region": "香港"}
+  }
+}
+```
+
 已有自建 Hub 接入官方客户端前需先升级，并将 `RCFRP_GITHUB_ISSUER_FILE` 指向管理员核实过的统一登录服务公开邀请。文件必须允许 systemd 服务读取。新部署包可用 `Issuer` 配置项预设该信任。登录服务能为包括 Owner 在内的数字 ID 证明身份，信任关系由 Hub 的运维人员设置。
 
 每次接入时，客户端只把可复用凭证交给原登录服务。目标 Hub 得到的是绑定自身证书、45 秒有效、仅限一次的交换码。它向预设的登录服务核实身份，按数字 ID 和客户端设备 ID 保存会话摘要，自己决定成员资格、权限和配额。登录服务在 `github-logins.json` 保存身份、到期时间和凭证摘要。撤销组织会话不会删除独立登录，若丢失设备需阻止再次接入，应同时停用该成员。
 
-多节点 Hub 可临时设置 `RCFRP_OWNER_JAVA_PORT=25565`，为当前组织 Owner 保留一个 TCP 入口。默认关闭。该端口必须在普通池外，避开控制端口及 17890，并在各中继可用。它优先占一个隧道名额，遵守 Owner 自定义的带宽和流量额度。提前配置同一端口的云与主机防火墙。修改前先在 Hub 目录离线检查，以下为示例。
+多节点 Hub 可临时设置 `RCFRP_OWNER_JAVA_PORT=25565`，为当前组织 Owner 保留一个 TCP 入口。默认关闭。该端口必须在普通池外，避开控制端口及 17890，并在参与的中继可用。默认所有中继参与。Hub 可用 `OwnerJavaNodes` 指定节点位掩码，例如 `3` 仅选前两台。它优先占一个隧道名额，遵守 Owner 自定义的带宽和流量额度。提前配置同一端口的云与主机防火墙。修改前先在 Hub 目录离线检查，以下为示例。
 
 ```sh
 RCFRP_OWNER_JAVA_PORT=25565 ./rcfrps organization verify -c node.json
@@ -130,6 +142,8 @@ Owner 可暂停某一台节点的新隧道注册。已有登记仍接受应用�
 ## English
 
 **Saved GitHub sign-in** works before enrollment. The official client has a built-in sign-in service. Independent builds can use a trusted invitation for sign-in. Choose sign in first, then connect, or sign in and join from an invitation. A busy clipboard leaves the code selectable. You can still open the official page and type the code. Disconnecting keeps the personal login while stopping managed tunnels. Previously enabled tunnels can reconnect on rejoining. Sign out to invalidate both credentials on this device. A local erase alone cannot invalidate server records. Older organization sessions are preserved and need one new authorization to save a separate identity.
+
+**Choosing a relay and a public port.** The tunnel editor shows relay locations and connection status. After selecting relays, enter an available port from the organization pool or ask the editor to pick one at random using a fresh Hub snapshot. All selected relays use the same organization-wide port. The Hub reserves it atomically when you save. Hub operators can set `Locations` in `node.json` using zero-based node indices. Existing invitations continue to work when the Hub appends relays and preserves the address, certificate and order of the original nodes.
 
 **Operating a shared login service.** An existing self-hosted Hub needs an update and `RCFRP_GITHUB_ISSUER_FILE` pointing to the verified public issuer invitation to accept sign-in from the official client. A new deployment can set this with the `Issuer` config field. The Hub trusts the issuer for all identities, including the Owner. The desktop sends its reusable credential only to the sign-in service. A destination receives a one-use grant bound to its certificate for 45 seconds. The Hub records the numeric GitHub ID, device ID and a session digest. Personal credentials and organization sessions have separate 30-day lifetimes and 12-session caps. To deny re-entry after device loss, disable the member as well as revoking sessions.
 

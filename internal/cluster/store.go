@@ -207,6 +207,16 @@ func (s *Store) logout(key string) error {
 	delete(d.Sessions, key)
 	return s.save(d)
 }
+
+func extendPortRange(ranges []PortRange, port int) []PortRange {
+	last := len(ranges) - 1
+	if last >= 0 && ranges[last].Last+1 == port {
+		ranges[last].Last = port
+		return ranges
+	}
+	return append(ranges, PortRange{port, port})
+}
+
 func (s *Store) status(u User) (Status, error) {
 	u, e := s.totals(u)
 	if e != nil {
@@ -224,13 +234,19 @@ func (s *Store) status(u User) (Status, error) {
 	used := len(v.Assigned)
 	if v.OwnerJava != nil {
 		used++
+		v.OwnerJavaNodes = v.OwnerJava.NodeMask
+		v.OwnerJava.NodeMask = 0
 	}
-	if u.Entitled() && (v.Limits.Tunnels == 0 || used < v.Limits.Tunnels) {
+	if u.Entitled() {
+		v.PortPool = &PortPool{}
 		for _, port := range s.ports {
+			v.PortPool.Ranges = extendPortRange(v.PortPool.Ranges, port)
 			if !busy[port] {
-				v.Next = port
-				break
+				v.PortPool.Free = extendPortRange(v.PortPool.Free, port)
 			}
+		}
+		if len(v.PortPool.Free) > 0 && (v.Limits.Tunnels == 0 || used < v.Limits.Tunnels) {
+			v.Next = v.PortPool.Free[0].First
 		}
 	}
 	return v, nil

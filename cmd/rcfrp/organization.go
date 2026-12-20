@@ -76,7 +76,7 @@ func readLogin() (savedLogin, error) {
 	}
 	if official := officialNetwork(); official != nil {
 		if v.Network.SameIssuer(*official) {
-			v.Network = *official
+			v.Network.Name = official.Name
 		}
 		if !v.GitHub.valid() || !v.GitHub.Provider.SameIssuer(*official) {
 			v.GitHub = nil
@@ -152,9 +152,9 @@ func (r *router) refreshOrg(ctx context.Context) error {
 		r.mu.Unlock()
 		return nil
 	}
-	session, device := a.Session, a.Device
+	session, device, client := a.Session, a.Device, a.client
 	r.mu.Unlock()
-	v, e := a.client.AccountDevice(ctx, session, device)
+	v, e := client.AccountDevice(ctx, session, device)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.org != a || a.Session != session || r.draining || r.changing {
@@ -183,6 +183,19 @@ func (r *router) refreshOrg(ctx context.Context) error {
 	if a.status.Revision > v.Revision {
 		return nil
 	}
+	if n := v.Network; n != nil && len(n.Nodes) > len(a.Network.Nodes) {
+		// Node numbers are durable. Accept only additions from the pinned Hub.
+		if !n.Extends(a.Network) {
+			return errors.New("组织节点编号已变化，请核对接入文件")
+		}
+		next, err := cluster.NewClient(*n)
+		if err != nil {
+			return err
+		}
+		a.client.Close()
+		a.Network, a.client = *n, next
+	}
+	v.Network = nil
 	a.lastError = ""
 	a.status = v
 	r.installManagedEdges()
@@ -229,11 +242,11 @@ func (r *router) orgAction(ctx context.Context, in orgRequest) (any, error) {
 		r.mu.Unlock()
 		return nil, errors.New("请先使用 GitHub 登录")
 	}
-	key := a.Session
+	key, client, network := a.Session, a.client, a.Network
 	manager := a.status.User.Entitled() && a.status.User.Manager() && a.lastError == ""
 	r.mu.Unlock()
 	if in.Action == "release" {
-		if e := a.client.Release(ctx, key, in.Release); e != nil {
+		if e := client.Release(ctx, key, in.Release); e != nil {
 			return nil, e
 		}
 		return nil, r.refreshOrg(ctx)
@@ -243,15 +256,15 @@ func (r *router) orgAction(ctx context.Context, in orgRequest) (any, error) {
 	}
 	switch in.Action {
 	case "members":
-		return a.client.Members(ctx, key)
+		return client.Members(ctx, key)
 	case "manage":
-		if e := a.client.Change(ctx, key, in.Change); e != nil {
+		if e := client.Change(ctx, key, in.Change); e != nil {
 			return nil, e
 		}
 		_ = r.refreshOrg(ctx)
 		return nil, nil
 	case "invite":
-		return a.Network, nil
+		return network, nil
 	}
 	return nil, errors.New("无效的账号操作")
 }

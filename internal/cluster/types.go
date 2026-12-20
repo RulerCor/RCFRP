@@ -102,6 +102,9 @@ func (v Network) Scope(id int64) string { return fmt.Sprintf("github-%s-%d", v.I
 func (v Network) SameIssuer(other Network) bool {
 	return len(v.Nodes) != 0 && len(other.Nodes) != 0 && v.issuer() == other.issuer()
 }
+func (v Network) Extends(old Network) bool {
+	return len(old.Nodes) > 0 && len(v.Nodes) >= len(old.Nodes) && slices.Equal(v.Nodes[:len(old.Nodes)], old.Nodes)
+}
 
 const (
 	Standard       = "standard"
@@ -154,15 +157,33 @@ type Assignment struct {
 	NodeMask uint64 `json:",omitempty"`
 }
 type Status struct {
-	OwnerJava *Assignment `json:",omitempty"`
-	User      User
-	Limits    Limits
-	Assigned  []Assignment
-	Next      int
-	Revision  int64
-	Nodes     int
-	Relays    []RelayView `json:",omitempty"`
+	OwnerJava      *Assignment `json:",omitempty"`
+	OwnerJavaNodes uint64      `json:",omitempty"`
+	User           User
+	Limits         Limits
+	Assigned       []Assignment
+	Next           int
+	Revision       int64
+	Nodes          int
+	Relays         []RelayView `json:",omitempty"`
+	Network        *Network    `json:",omitempty"`
+	PortPool       *PortPool   `json:",omitempty"`
 }
+
+type PortRange struct{ First, Last int }
+
+// PortPool describes the organization's shared port space at this revision.
+// Only Sync reserves an entry in that space.
+type PortPool struct {
+	Ranges, Free []PortRange
+}
+
+func (p *PortPool) Available(port int) bool {
+	return p != nil && slices.ContainsFunc(p.Free, func(r PortRange) bool {
+		return port >= r.First && port <= r.Last
+	})
+}
+
 type Audit struct {
 	At, Actor, Target int64
 	Action            string

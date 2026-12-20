@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 
@@ -36,9 +37,11 @@ namespace RCFRP
             var pending=new{Role="member",Plan="standard",Login="demo-studio",ID=102,Approved=Approved};
             var other=new{Role="member",Plan="vip",Login="demo-player",ID=103,Approved=true,Used=2700000000L};
             var assignment=new{ID="example-tunnel-101",Protocol="tcp",UserID=101,Port=20360};
-            var relays=new[]{1,2}.Select(i=>new{Number=i,Address="192.0.2."+(9+i)+":18443",Version=Program.Version,Seen=DateTimeOffset.UtcNow.ToUnixTimeSeconds()-3,
+            var relays=new[]{1,2,3}.Select(i=>new{Number=i,Address="192.0.2."+(9+i)+":18443",Version=Program.Version,Seen=DateTimeOffset.UtcNow.ToUnixTimeSeconds()-3,
+                Category=i==3?"中国香港":"中国大陆",Region=i==3?"香港":"上海 "+i,
                 Active=i==1?6:9,Traffic=1000000000L*(12+i),Listeners=1,Online=true,Accepting=i==1||Accepting}).ToArray();
-            var status=new{OwnerJava=Reserved&&Role=="owner"?new{ID=SpecialId,Port=25565}:null,User=me,Limits=Role=="owner"?owner:vip,Assigned=new[]{assignment},Revision=Revision,Next=20000,Relays=relays};
+            var pool=new{Ranges=new[]{new{First=20000,Last=20004}},Free=new[]{new{First=20000,Last=20001},new{First=20003,Last=20004}}};
+            var status=new{OwnerJava=Reserved&&Role=="owner"?new{ID=SpecialId,Port=25565}:null,User=me,Limits=Role=="owner"?owner:vip,Assigned=new[]{assignment},Revision=Revision,Next=20000,Relays=relays,PortPool=pool};
             var view=new{Revision=Revision,Relays=relays,Plans=new{Standard=standard,VIP=vip,Owner=owner},Users=new object[]{me,pending,other},
                 Tunnels=new[]{assignment},Audit=new[]{new{Action="approve",At=DateTimeOffset.UtcNow.ToUnixTimeSeconds(),Actor=101,Target=103}}};
             var account=new{GitHub=Remembered?new{Login="demo-host",ID=101,Site=Preview().S("Site"),Provider="示例工作室",Expires=DateTimeOffset.Now.AddDays(30).ToUnixTimeSeconds()}:null,Other=Role=="member"&&!Released?new object[]{assignment}:new object[0],Admin=Role=="owner"||Role=="admin",Name="示例工作室",Site=Preview().S("Site"),Status=status,
@@ -52,6 +55,7 @@ namespace RCFRP
                 var input=Json.Read(Json.Encode(body));
                 switch(input.S("Action"))
                 {
+                    case "refresh":return null;
                     case "release":Released=input.Obj("Release").S("ID")=="example-tunnel-101";return null;
                     case "members":return State().Obj("view");
                     case "github":Challenges++;Role="device";return null;
@@ -87,7 +91,7 @@ namespace RCFRP
                     var edges=new[]{"192.0.2.10:25565","192.0.2.11:25565"};
                     var p=new{ID=SpecialId,Scope="github-fixture-101",Mode="auto",Name="Minecraft Java · 专属",Port=25565,Enabled=Running,Edges=edges};
                     var view=Json.Read(Json.Encode(new{current=new{Version=Revision,Items=new[]{p}},
-                        nodes=new[]{25565,20000}.SelectMany(port=>new[]{10,11}.Select(i=>
+                        nodes=new[]{25565,20000}.SelectMany(port=>(port==25565?new[]{10,11}:new[]{10,11,12}).Select(i=>
                             new{managed=true,org="示例工作室",group="github-fixture-101",edge="192.0.2."+i,port,assigned=port==25565?SpecialId:"",
                                 reserved=port==25565,player="rcfrp.192-0-2-"+i+".sslip.io",phase=Running&&port==25565?"running":"idle",
                                 ready=Running&&port==25565,sessions=Running&&port==25565?15:0})).ToArray()}));
@@ -211,18 +215,28 @@ namespace RCFRP
             await Snap("37-special");
             NewProfile();
             Require(Find<Button>(window,"edge.192.0.2.10:25565")==null&&Find<Button>(window,"edge.192.0.2.11:25565")==null,"reserved ports hidden");
+            var hongKong=Control<Button>("edge.192.0.2.12:20000");
+            Require(AutomationProperties.GetName(hongKong).StartsWith("香港，")&&!AutomationProperties.GetName(hongKong).Contains("192.0.2."),"location rather than IP on the node card");
+            await Snap("43-node-regions");
             await Click("editor.multi");
             Require(!Control<Button>("editor.confirm-nodes").IsEnabled,"multi-node choice requires two nodes");
             await Click("edge.192.0.2.11:20000");
             await Click("editor.confirm-nodes");
             Type("editor.name","开发服务");
+            Type("editor.port","8080");
+            Type("editor.public-port","20002");
+            await Click("dialog.submit");
+            Require(InDialog&&errorText.Text.Contains("空闲公网端口"),"occupied port stays in the editor");
+            await Click("editor.random-port");
+            Require(new[]{"20000","20001","20003","20004"}.Contains(Control<TextBox>("editor.public-port").Text),"random port skips assignments");
+            Type("editor.public-port","20004");
             await Snap("42-node-summary",845,615);
             await Click("editor.change-nodes");
             fixture.OwnerTunnels=1;fixture.Accepting=false;
             await Refresh(true);
             Require(!Control<Button>("editor.multi").IsEnabled&&!Control<Button>("editor.confirm-nodes").IsVisible,"plan downgrade refreshes open editor");
             await Click("edge.192.0.2.10:20000");
-            Require(Control<TextBox>("editor.name").Text=="开发服务","editing fields survive node changes");
+            Require(Control<TextBox>("editor.name").Text=="开发服务"&&Control<TextBox>("editor.public-port").Text=="20004","editing fields survive node changes");
             await Click("dialog.cancel");
             fixture.OwnerTunnels=0;fixture.Accepting=true;
             await Refresh(true);

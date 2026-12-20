@@ -31,6 +31,10 @@ import (
 // real. Only the upstream identity is seeded with a one-off test session.
 func managedRouter(t *testing.T) (*router, int, []context.CancelFunc) {
 	t.Helper()
+	return managedRouterWithPool(t, false)
+}
+func managedRouterWithPool(t *testing.T, extra bool) (*router, int, []context.CancelFunc) {
+	t.Helper()
 	t.Chdir(t.TempDir())
 	ctrl, e := net.Listen("tcp4", "127.0.0.1:0")
 	check(t, e)
@@ -38,11 +42,22 @@ func managedRouter(t *testing.T) (*router, int, []context.CancelFunc) {
 	check(t, e)
 	public := ln.Addr().(*net.TCPAddr).Port
 	q := cluster.Setup{Name: "Studio", Hosts: "127.0.0.1,127.0.0.2", Control: ctrl.Addr().(*net.TCPAddr).Port, Pool: strconv.Itoa(public), OwnerID: 41, ClientID: "FixtureApplicationID"}
+	if extra {
+		other, err := net.Listen("tcp4", "127.0.0.1:0")
+		check(t, err)
+		alternate := other.Addr().(*net.TCPAddr).Port
+		q.Pool += "," + strconv.Itoa(alternate)
+		public = min(public, alternate)
+		defer other.Close()
+	}
 	list, e := cluster.Provision(q)
 	check(t, e)
 	ln.Close()
 	token := rand.Text() + rand.Text()
-	v := savedLogin{Access: cluster.Access{Network: list[0].Network, Session: token, ID: 41}, Device: rand.Text()}
+	// An invitation issued before the second relay was added still trusts the Hub.
+	old := list[0].Network
+	old.Nodes = old.Nodes[:1:1]
+	v := savedLogin{Access: cluster.Access{Network: old, Session: token, ID: 41}, Device: rand.Text()}
 	check(t, persistLogin(v))
 	raw, e := os.ReadFile(filepath.Join(accountDir, "login"))
 	check(t, e)
@@ -110,6 +125,26 @@ func managedRouter(t *testing.T) (*router, int, []context.CancelFunc) {
 		t.Fatal("session projection")
 	}
 	return r, public, stops
+}
+
+func TestManagedManualPublicPort(t *testing.T) {
+	r, first, _ := managedRouterWithPool(t, true)
+	pool := r.org.status.PortPool
+	last := pool.Free[len(pool.Free)-1].Last
+	if last == first || len(r.org.Network.Nodes) != 2 {
+		t.Fatal("missing discovered node or alternate port")
+	}
+	edge := fmt.Sprintf("127.0.0.2:%d", last)
+	p := profile{Name: "manual", Mode: "tcp", Port: 9123, Edges: []string{edge}}
+	check(t, r.apply(change{Version: r.book.Current.Version, Action: "save", Item: p}))
+	saved := r.book.Current.Items[0]
+	if saved.Edges[0] != edge || r.org.status.PortPool.Available(last) || r.org.mine()[0].NodeMask != 2 {
+		t.Fatal("custom public port wasn't reserved on the selected relay")
+	}
+	check(t, r.apply(change{Version: r.book.Current.Version, Action: "archive", Item: profile{ID: saved.ID}}))
+	if !r.org.status.PortPool.Available(last) {
+		t.Fatal("archived custom port stayed allocated")
+	}
 }
 
 func publishFixture(t *testing.T, r *router, mode string, port int) profile {

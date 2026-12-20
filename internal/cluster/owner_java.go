@@ -32,7 +32,7 @@ func (c Config) VerifyOptions() (int, error) {
 		return 0, err
 	}
 	tmp := Store{ports: ports, db: database{OwnerID: c.OwnerID}}
-	if err := tmp.reserveJava(c.Network, os.Getenv("RCFRP_OWNER_JAVA_PORT")); err != nil {
+	if err := tmp.reserveJava(c.Network, os.Getenv("RCFRP_OWNER_JAVA_PORT"), c.OwnerJavaNodes); err != nil {
 		return 0, err
 	}
 	s := Server{cfg: c}
@@ -48,7 +48,7 @@ func (c Config) VerifyOptions() (int, error) {
 	return 0, nil
 }
 
-func (s *Store) reserveJava(n Network, value string) error {
+func (s *Store) reserveJava(n Network, value string, mask uint64) error {
 	if value == "" {
 		return nil
 	}
@@ -67,6 +67,7 @@ func (s *Store) reserveJava(n Network, value string) error {
 		}
 	}
 	grant := n.OwnerJava(s.db.OwnerID, port)
+	grant.NodeMask = mask
 	s.ownerJava = &grant
 	return nil
 }

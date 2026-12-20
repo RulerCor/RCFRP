@@ -164,7 +164,7 @@ func NewServer(c Config, dir string) (*Server, error) {
 		ports, _ := Ports(c.Pool, c.Network.Nodes[0].Port)
 		s.hub, e = Open(filepath.Join(dir, "organization.json"), c.OwnerID, ports, len(c.Network.Nodes))
 		if e == nil {
-			e = s.hub.reserveJava(c.Network, os.Getenv("RCFRP_OWNER_JAVA_PORT"))
+			e = s.hub.reserveJava(c.Network, os.Getenv("RCFRP_OWNER_JAVA_PORT"), c.OwnerJavaNodes)
 		}
 		if e == nil {
 			e = s.configureIdentity(dir)
@@ -415,6 +415,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 	}
 	if v, ok := out.(Status); ok {
 		v.Relays = s.relayViews()
+		if action == "account" && v.User.Entitled() {
+			v.Network = &s.cfg.Network
+		}
 		out = v
 	}
 	json.NewEncoder(w).Encode(out)

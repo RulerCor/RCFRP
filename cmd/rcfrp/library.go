@@ -275,9 +275,8 @@ func (r *router) apply(c change) error {
 			if c.Action == "start" && x.Scope != "" && !slices.ContainsFunc(r.nodes, func(n *edge) bool { return n.key() == key && x.on(n) }) {
 				return errors.New("组织已收回此端口，请归档后重新分配")
 			}
-			if !slices.ContainsFunc(r.nodes, func(n *edge) bool {
-				return n.key() == key && (x.Scope == "" && n.managed == nil || x.Scope == n.group && n.managed != nil && (n.assignedTo() == "" || n.assignedTo() == x.ID))
-			}) {
+			n := r.profileEdge(key)
+			if n == nil || !(x.Scope == "" && n.managed == nil || x.Scope == n.group && n.managed != nil && (n.assignedTo() == "" || n.assignedTo() == x.ID)) {
 				return errors.New("入口不存在，请重新选择")
 			}
 		}

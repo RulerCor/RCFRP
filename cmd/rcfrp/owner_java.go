@@ -22,13 +22,16 @@ func (r *router) ownerJavaLocked() (profile, bool) {
 		return profile{}, false
 	}
 	p := profile{ID: grant.ID, Scope: scope, Name: "Minecraft Java · 专属", Mode: "auto", Port: 25565}
-	for _, n := range a.Network.Nodes {
+	for i, n := range a.Network.Nodes {
+		if mask := a.status.OwnerJavaNodes; mask != 0 && mask&(uint64(1)<<i) == 0 {
+			continue
+		}
 		if grant.Port == n.Port {
 			return profile{}, false
 		}
 		p.Edges = append(p.Edges, fmt.Sprintf("%s:%d", n.Host, grant.Port))
 	}
-	return p, true
+	return p, len(p.Edges) >= 2
 }
 func (p profile) reserved() bool { return p.Scope != "" && cluster.IsOwnerJava(p.ID) }
 

@@ -307,7 +307,7 @@ func (r *router) signOut(ctx context.Context, local, leave bool) error {
 		r.mu.Unlock()
 		return nil
 	}
-	session, g := a.Session, a.GitHub
+	session, g, client := a.Session, a.GitHub, a.client
 	if a.cancel != nil {
 		a.cancel()
 		a.cancel = nil
@@ -315,7 +315,7 @@ func (r *router) signOut(ctx context.Context, local, leave bool) error {
 	}
 	r.mu.Unlock()
 	if session != "" && !local {
-		if err := a.client.Logout(ctx, session); err != nil && !errors.Is(err, cluster.ErrSession) {
+		if err := client.Logout(ctx, session); err != nil && !errors.Is(err, cluster.ErrSession) {
 			return errors.New("服务端未确认断开。请稍后重试，或仅清除本机登录。")
 		}
 	}

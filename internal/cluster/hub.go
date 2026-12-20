@@ -21,11 +21,16 @@ type measurement struct {
 	relayReport
 	at time.Time
 }
+type Location struct {
+	Category string `json:",omitempty"`
+	Region   string `json:",omitempty"`
+}
 type RelayView struct {
 	Number            int
 	Address           string
 	Online, Accepting bool
 	Seen              int64
+	Location
 	relayReport
 }
 type Summary struct {
@@ -83,7 +88,7 @@ func (s *Server) relayViews() []RelayView {
 	v := make([]RelayView, len(s.cfg.Network.Nodes))
 	s.hub.mu.Lock()
 	for i, n := range s.cfg.Network.Nodes {
-		v[i] = RelayView{Number: i + 1, Address: n.Address(), Accepting: !s.hub.db.Paused[i]}
+		v[i] = RelayView{Number: i + 1, Address: n.Address(), Accepting: !s.hub.db.Paused[i], Location: s.cfg.Locations[i]}
 	}
 	s.hub.mu.Unlock()
 	s.reportMu.Lock()

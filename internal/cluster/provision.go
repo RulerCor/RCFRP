@@ -14,6 +14,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"math/bits"
 	"net"
 	"regexp"
 	"strings"
@@ -32,11 +33,13 @@ type Config struct {
 	Pool       string
 	PrivateKey string
 	// Every follower knows only its own node key. It cannot issue a session.
-	PeerKey  string         `json:",omitempty"`
-	Peers    map[int]string `json:",omitempty"`
-	ClientID string         `json:",omitempty"`
-	OwnerID  int64          `json:",omitempty"`
-	Issuer   *Network       `json:",omitempty"`
+	PeerKey        string           `json:",omitempty"`
+	Peers          map[int]string   `json:",omitempty"`
+	ClientID       string           `json:",omitempty"`
+	OwnerID        int64            `json:",omitempty"`
+	Issuer         *Network         `json:",omitempty"`
+	Locations      map[int]Location `json:",omitempty"`
+	OwnerJavaNodes uint64           `json:",omitempty"`
 }
 
 var clientIDPattern = regexp.MustCompile(`^[A-Za-z0-9]{16,40}$`)
@@ -69,11 +72,23 @@ func (c Config) Validate() error {
 				return errors.New("missing relay grant")
 			}
 		}
-	} else if c.OwnerID != 0 || len(c.Peers) != 0 || c.ClientID != "" || c.Issuer != nil || !validID.MatchString(c.PeerKey) {
+		if c.OwnerJavaNodes != 0 && (c.OwnerJavaNodes>>len(c.Network.Nodes) != 0 || bits.OnesCount64(c.OwnerJavaNodes) < 2) {
+			return errors.New("invalid Owner Java node selection")
+		}
+		for i, location := range c.Locations {
+			if i < 0 || i >= len(c.Network.Nodes) || !validLocation(location.Category) || !validLocation(location.Region) {
+				return errors.New("invalid relay location")
+			}
+		}
+	} else if c.OwnerID != 0 || len(c.Peers) != 0 || c.ClientID != "" || c.Issuer != nil || len(c.Locations) != 0 || c.OwnerJavaNodes != 0 || !validID.MatchString(c.PeerKey) {
 		return errors.New("invalid follower")
 	}
 	_, err := c.key()
 	return err
+}
+
+func validLocation(s string) bool {
+	return s != "" && strings.TrimSpace(s) == s && len([]rune(s)) <= 48 && !strings.ContainsAny(s, "\x00\r\n")
 }
 func (c Config) key() (tls.Certificate, error) {
 	n := c.Network.Nodes[c.Index]

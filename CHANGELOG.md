@@ -1,3 +1,17 @@
+# RCFRP v0.8.0
+
+## 按地区选节点和公网端口
+
+- 新建隧道时，中继按地区分组，卡片只显示地区和连接状态。更换中继会保留已填内容。
+- 选完节点后，可以手动填写公网端口，或从 Hub 的空闲端口中随机挑选。保存时由 Hub 占用端口，同一条隧道在不同节点共用这个端口。
+- Hub 可以追加节点。新版桌面端登录组织后会发现新节点，原邀请继续可用。
+
+## Choose relays by location and select a public port
+
+- The tunnel editor groups relays by location and shows their connection state. Switching relays keeps your inputs.
+- Enter an available public port or pick a random free port from the Hub. The Hub claims the port on save. The tunnel uses the same port on every selected relay.
+- Hubs can append relays. Updated desktop clients discover them after signing in to the organization with an existing invitation.
+
 # RCFRP v0.7.0
 
 ## 选节点后填写隧道配置

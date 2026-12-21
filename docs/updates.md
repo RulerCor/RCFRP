@@ -1,5 +1,13 @@
 # 软件更新 / Software updates
 
+[RCU](https://github.com/RulerCor/RCU) · [RCPROXY](https://github.com/RulerCor/RCPROXY) · [RCRemote](https://github.com/Computerization/RCRemote)
+
+## RCU 托管的程序 / Programs managed by RCU
+
+使用 CORE 时，发布客户端在实例目录使用 `fixed` 更新模式。保留该设置。先备份数据并安排维护时间，再运行 `rcu refresh`、`rcu upgrade ID` 和 `rcu verify ID`。服务端也应避免多个更新器同时替换同一程序。`rcu rollback` 只恢复上次部署的程序版本和运行配置。以下原生更新流程适用于独立安装。
+
+With CORE, leave the publishing client's update mode set to `fixed`. Back up data and choose a maintenance window before running `rcu refresh`, `rcu upgrade ID` and `rcu verify ID`. Use a single updater per program on servers as well. `rcu rollback` restores the previous program versions and runtime settings. The native update instructions below apply to standalone installations.
+
 ## 使用者 / For users
 
 v0.3.0 首次提供自动更新。旧版需手动安装一次。备份工作目录，选择没有活动会话的时间，从托盘退出客户端。在原安装目录升级。便携版保留原有数据目录，只换同平台的程序文件。不要同时启动两份相同的接入配置。

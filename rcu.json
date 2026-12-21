@@ -1,0 +1,86 @@
+{
+  "apiVersion": "rcu/v1",
+  "product": "RCFRP",
+  "repository": "RulerCor/RCFRP",
+  "version": "v0.10.0",
+  "roles": [
+    {
+      "id": "rcfrp",
+      "title": "发布客户端",
+      "titleEn": "Publishing client",
+      "description": "将本机服务接入隧道网络。在 Windows 托盘导入邀请并选择要发布的服务。",
+      "descriptionEn": "Connect local services to a tunnel network. On Windows, use the tray to import an invitation and select services.",
+      "driver": "rcfrp",
+      "packages": {
+        "linux-amd64": {
+          "file": "RCFRP-v0.10.0-Linux-amd64.tar.gz",
+          "size": 15702112,
+          "sha256": "c9e54f47e73bc77568c68c3c24536833ebbae084e72427573fe1ebc6b51d8759",
+          "entry": "rcfrp"
+        },
+        "linux-arm64": {
+          "file": "RCFRP-v0.10.0-Linux-arm64.tar.gz",
+          "size": 14006097,
+          "sha256": "25b70464dc51d396e9bc6b01d3639fbfedc7a33eed2d27008c75d4d75a8226de",
+          "entry": "rcfrp"
+        },
+        "windows-amd64": {
+          "file": "RCFRP-v0.10.0-Windows-x64.zip",
+          "size": 7381541,
+          "sha256": "efbea0907ddd5480c06519ae4f31d3686208b0434b681a58d464e213abe96a03",
+          "entry": "RCFRP.exe"
+        }
+      }
+    },
+    {
+      "id": "rcfrp-org",
+      "title": "组织节点",
+      "titleEn": "Organization node",
+      "description": "运行组织控制节点或中继。请先将组织部署包分配的 node.json 放入实例目录。",
+      "descriptionEn": "Run a controller or relay. Place the node.json assigned by your organization in this instance directory.",
+      "driver": "rcfrp-org",
+      "files": [
+        "node.json"
+      ],
+      "packages": {
+        "linux-amd64": {
+          "file": "RCFRP-v0.10.0-Linux-amd64.tar.gz",
+          "size": 15702112,
+          "sha256": "c9e54f47e73bc77568c68c3c24536833ebbae084e72427573fe1ebc6b51d8759",
+          "entry": "rcfrps"
+        },
+        "linux-arm64": {
+          "file": "RCFRP-v0.10.0-Linux-arm64.tar.gz",
+          "size": 14006097,
+          "sha256": "25b70464dc51d396e9bc6b01d3639fbfedc7a33eed2d27008c75d4d75a8226de",
+          "entry": "rcfrps"
+        }
+      }
+    },
+    {
+      "id": "rcfrp-relay",
+      "title": "独立中继",
+      "titleEn": "Standalone relay",
+      "description": "使用独立网络的 frps.toml 和配套证书运行单个中继。",
+      "descriptionEn": "Run one relay using the frps.toml and certificates for a standalone network.",
+      "driver": "rcfrp-relay",
+      "files": [
+        "frps.toml"
+      ],
+      "packages": {
+        "linux-amd64": {
+          "file": "RCFRP-v0.10.0-Linux-amd64.tar.gz",
+          "size": 15702112,
+          "sha256": "c9e54f47e73bc77568c68c3c24536833ebbae084e72427573fe1ebc6b51d8759",
+          "entry": "rcfrps"
+        },
+        "linux-arm64": {
+          "file": "RCFRP-v0.10.0-Linux-arm64.tar.gz",
+          "size": 14006097,
+          "sha256": "25b70464dc51d396e9bc6b01d3639fbfedc7a33eed2d27008c75d4d75a8226de",
+          "entry": "rcfrps"
+        }
+      }
+    }
+  ]
+}

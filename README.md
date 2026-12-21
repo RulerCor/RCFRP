@@ -6,6 +6,24 @@ Run a distributed relay network on your own Linux machines. Publishers sign in w
 
 [下载 / Releases](https://github.com/RulerCor/RCFRP/releases/latest) · [组织部署 / Organizations](docs/organization.md) · [协议 / Protocols](docs/deployment.md) · [更新 / Updates](docs/updates.md) · [版号 / Versions](CHANGELOG.md) · [开发与归档 / Build and archive](docs/build.md)
 
+**RC 系列 / RC family**　[RCU](https://github.com/RulerCor/RCU) · [RCPROXY](https://github.com/RulerCor/RCPROXY) · [RCRemote](https://github.com/Computerization/RCRemote)
+
+## 用 RCU 统一部署 / Deploy with RCU
+
+[RCU CORE](https://github.com/RulerCor/RCU/blob/main/docs/deployment.md) 可按角色安装和管理 RCFRP。Windows x64 与 Linux x64 / ARM64 提供发布客户端 `rcfrp`。Linux 另有组织节点 `rcfrp-org` 和独立中继 `rcfrp-relay`。管理台只展示目标平台可用的角色。已有独立安装可继续按下文使用。
+
+[RCU CORE](https://github.com/RulerCor/RCU/blob/main/docs/deployment.en.md) manages the `rcfrp` publishing client on Windows x64 and Linux x64 / ARM64. Linux also supports the `rcfrp-org` organization node and `rcfrp-relay` standalone relay. The console lists roles for the target platform. Standalone installation remains available below.
+
+```sh
+rcu up
+rcu install rcfrp
+rcu start rcfrp
+```
+
+Windows 可用 `rcu show rcfrp` 打开客户端。发布客户端只允许一份进程占用端口 17890。服务器角色应先安装，再把节点配置放到实例目录并启动。[模块描述 / Descriptor](https://github.com/RulerCor/RCFRP/blob/main/rcu.json) · [客户端方案 / Client plan](https://github.com/RulerCor/RCFRP/blob/main/rcu.plan.json)
+
+On Windows, `rcu show rcfrp` opens the client. Only one publishing client can own port 17890. For server roles, install first, place the node configuration in the data directory and then start.
+
 ## 开始使用 / Start here
 
 1. **管理员**　在「账号与用量 → 搭建组织」创建独立部署包。按[组织部署指南](docs/organization.md)安装各节点。只向发布者分发 `organization.rcorg`。

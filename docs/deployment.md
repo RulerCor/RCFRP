@@ -1,5 +1,15 @@
 # 部署与使用 / Deployment and use
 
+[RCU](https://github.com/RulerCor/RCU) · [RCPROXY](https://github.com/RulerCor/RCPROXY) · [RCRemote](https://github.com/Computerization/RCRemote)
+
+## 用 RCU 管理实例 / Manage instances with RCU
+
+先运行 `rcu up`。在本仓库根目录可用 `rcu plan rcu.plan.json` 预览并用 `rcu apply rcu.plan.json` 安装停用的发布客户端。确认本机没有其他客户端占用端口 17890 后运行 `rcu start rcfrp`。Linux 独立中继使用 `rcu install rcfrp-relay`，将下文生成的 `frps.toml`、证书和密钥放入对应实例目录，检查监听范围后运行 `rcu start rcfrp-relay`。同一份配置只交给一个进程管理器。
+
+Run `rcu up`, then preview and install the disabled client from the repository root with `rcu plan rcu.plan.json` and `rcu apply rcu.plan.json`. Start it with `rcu start rcfrp` when port 17890 is free. For Linux relays, use `rcu install rcfrp-relay`. Place `frps.toml` and the associated certificates and keys in the instance directory. Confirm listener scope and run `rcu start rcfrp-relay`. Use a single supervisor per instance.
+
+[RCU 部署手册](https://github.com/RulerCor/RCU/blob/main/docs/deployment.md) · [RCU deployment guide](https://github.com/RulerCor/RCU/blob/main/docs/deployment.en.md) · [组织节点 / Organization nodes](organization.md)
+
 ## 先选角色 / Choose a role
 
 **组织账号**　新的多用户部署请使用 [GitHub 组织网络](organization.md)。发布者用 `organization.rcorg` 登录，服务端核定配额。下文的部署步骤保留给独立网络。两种网络共享大部分发布操作。

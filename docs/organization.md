@@ -2,6 +2,12 @@
 
 [使用桌面端](#desktop) · [Minecraft Java](#java) · [自建中继](#deploy) · [账号与权限](#roles) · [恢复与限制](#recover) · [English](#english)
 
+[RCU](https://github.com/RulerCor/RCU) · [RCPROXY](https://github.com/RulerCor/RCPROXY) · [RCRemote](https://github.com/Computerization/RCRemote)
+
+**RCU CORE** 可在 Linux x64 / ARM64 运行组织节点。先执行 `rcu up` 和 `rcu install rcfrp-org --as relay-one`。把组织包中该节点的 `node.json` 及配套文件放入 `data/relay-one/`，再执行 `rcu start relay-one`。每个节点使用独立实例名和配置。RCFRP 的组织 Hub 继续管理账号、配额和线路。
+
+**RCU CORE** can supervise organization nodes on Linux x64 / ARM64. Run `rcu up` and `rcu install rcfrp-org --as relay-one`. Place the node's assigned `node.json` and accompanying files in `data/relay-one/` and run `rcu start relay-one`. Use distinct IDs and configurations. The RCFRP organization Hub continues to manage accounts, quotas and routing.
+
 <a id="desktop"></a>
 ## 发布者只需登录和选应用
 

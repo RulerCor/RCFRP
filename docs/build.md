@@ -78,6 +78,14 @@ Independent distributors can use the initialization command above with two unuse
 
 To prepare a verified tree from the signed release, run `go run ./cmd/verify --mirror-from dist/release next/stable`. See [organization mirrors](updates.md). Online verification checks against the latest stable version and needs the matching source.
 
+## RCU 模块描述 / RCU descriptor
+
+稳定发行包发布后，在运行中的 RCU 执行 `rcu refresh`，用 `rcu manifest RCFRP` 导出目录。核对目标系统、入口、字节数与 SHA-256 后，更新仓库根目录的 [`rcu.json`](https://github.com/RulerCor/RCFRP/blob/main/rcu.json)。执行 `rcu validate rcu.json`，并在目标平台预览 [客户端方案](https://github.com/RulerCor/RCFRP/blob/main/rcu.plan.json)。避免把记录本包摘要的描述放进该包。
+
+After publishing stable assets, run `rcu refresh` with CORE running, then export `rcu manifest RCFRP`. Check platforms, entry points, lengths and SHA-256 values before updating the root descriptor. Run `rcu validate rcu.json` and preview the client plan on the target platform. Keep the descriptor outside the package whose digest it contains.
+
+[接入规范](https://github.com/RulerCor/RCU/blob/main/docs/modules.md) · [Module contract](https://github.com/RulerCor/RCU/blob/main/docs/modules.en.md)
+
 ## 归档和恢复 / Archive and restore
 
 归档存放 Git 分支与标签的完整历史、带签名清单的发行文件、版本、模块清单和测试记录。可在 `dist/validation/` 存放额外的本机构建验证结果。目录只供本地维护，禁止直接上传。每版保留不可变副本，并在独立介质保护可信的校验索引。验证归档后，从 bundle 恢复，检查 HEAD、标签和签名包。v0.2.0 尚无签名，旧档依赖可信校验索引。

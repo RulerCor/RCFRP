@@ -1,5 +1,5 @@
 #Requires -Version 7.4
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 # Build the same single-file desktop program without signing a release.
 param([string]$Windres='windres.exe',[string]$Output='dist/dev/RCFRP.exe',[string]$OfficialInvite)
 $ErrorActionPreference='Stop'

@@ -19,7 +19,7 @@ foreach($asset in $manifest.assets){
 git bundle create "$root/history.bundle" HEAD --branches --tags
 git bundle verify "$root/history.bundle"
 Copy-Item dist/release -Destination $root -Recurse
-Copy-Item dist/tests.log,VERSION,CHANGELOG.md,NOTICE,LICENSE -Destination $root
+Copy-Item dist/tests.log,VERSION,CHANGELOG.md,NOTICE,LICENSE,LICENSE.frp -Destination $root
 if(Test-Path dist/validation -PathType Container){Copy-Item dist/validation -Destination $root -Recurse}
 git log --date=iso --format='%H %ad %s' | Set-Content "$root/commits.txt" -Encoding utf8NoBOM
 go list -m all | Set-Content "$root/modules.txt" -Encoding utf8NoBOM

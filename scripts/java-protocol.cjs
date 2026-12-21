@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Independent wire check. No game installation, Microsoft account, external
 // service, or actual game world is involved. See TestOrganizationJavaInterop.
 'use strict'

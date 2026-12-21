@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 # Use administrator-configured SSH aliases and pre-verified host keys.
 set -eu
 prefix=rcfrp-

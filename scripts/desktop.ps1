@@ -1,5 +1,5 @@
 #Requires -Version 7.4
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 param([switch]$TestHost)
 $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$true

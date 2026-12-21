@@ -58,4 +58,4 @@ Owners can customize every plan. Administrative roles are independent of subscri
 
 ## License
 
-[Apache-2.0](LICENSE) · Built on [frp v0.72.1](https://github.com/fatedier/frp/releases/tag/v0.72.1). See [NOTICE](NOTICE).
+原创代码 / Original code: [MITNC 1.0](LICENSE) · 上游及派生部分 / Upstream and derived material: [Apache-2.0](LICENSE.frp) · Built on [frp v0.72.1](https://github.com/fatedier/frp/releases/tag/v0.72.1). See [NOTICE](NOTICE).

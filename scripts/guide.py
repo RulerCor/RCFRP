@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 """Build the offline Windows guide from isolated WPF test renders."""
 from pathlib import Path
 import os

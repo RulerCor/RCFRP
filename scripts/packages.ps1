@@ -3,6 +3,7 @@ function New-RCFRPPortableArchive {
     param([string]$Path, [switch]$Linux)
     $files=[ordered]@{
         'LICENSE'='LICENSE'
+        'LICENSE.frp'='LICENSE.frp'
         'NOTICE'='NOTICE'
         'README.md'='README.md'
         'docs/deployment.md'='docs/deployment.md'

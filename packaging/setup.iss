@@ -65,6 +65,7 @@ Root: HKCU; Subkey: "Software\Classes\RCFRP.Route\shell\open\command"; ValueType
 [Files]
 Source: "..\dist\RCFRP.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"
+Source: "..\LICENSE.frp"; DestDir: "{app}"
 Source: "..\NOTICE"; DestDir: "{app}"
 Source: "stop.cmd"; DestDir: "{app}"
 ; Only a public login-service descriptor can become a suggestion on first use.

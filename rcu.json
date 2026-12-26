@@ -2,7 +2,7 @@
   "apiVersion": "rcu/v1",
   "product": "RCFRP",
   "repository": "RulerCor/RCFRP",
-  "version": "v0.10.0",
+  "version": "v0.10.1",
   "roles": [
     {
       "id": "rcfrp",
@@ -13,21 +13,21 @@
       "driver": "rcfrp",
       "packages": {
         "linux-amd64": {
-          "file": "RCFRP-v0.10.0-Linux-amd64.tar.gz",
-          "size": 15702112,
-          "sha256": "c9e54f47e73bc77568c68c3c24536833ebbae084e72427573fe1ebc6b51d8759",
+          "file": "RCFRP-v0.10.1-Linux-amd64.tar.gz",
+          "size": 15087088,
+          "sha256": "47628b33a7d8aa7480782ae48960dcaecd39d3451a53fcbd98202ea695d362e9",
           "entry": "rcfrp"
         },
         "linux-arm64": {
-          "file": "RCFRP-v0.10.0-Linux-arm64.tar.gz",
-          "size": 14006097,
-          "sha256": "25b70464dc51d396e9bc6b01d3639fbfedc7a33eed2d27008c75d4d75a8226de",
+          "file": "RCFRP-v0.10.1-Linux-arm64.tar.gz",
+          "size": 13473171,
+          "sha256": "5bfd6989fc23d97243f570868dfc04c40614f6c649773032f7427de633e677a5",
           "entry": "rcfrp"
         },
         "windows-amd64": {
-          "file": "RCFRP-v0.10.0-Windows-x64.zip",
-          "size": 7381541,
-          "sha256": "efbea0907ddd5480c06519ae4f31d3686208b0434b681a58d464e213abe96a03",
+          "file": "RCFRP-v0.10.1-Windows-x64.zip",
+          "size": 7073472,
+          "sha256": "81114e5d44e61fafc0fe9f79a603bf0198024523cf6f2faf898ba2df0409fdac",
           "entry": "RCFRP.exe"
         }
       }
@@ -44,15 +44,15 @@
       ],
       "packages": {
         "linux-amd64": {
-          "file": "RCFRP-v0.10.0-Linux-amd64.tar.gz",
-          "size": 15702112,
-          "sha256": "c9e54f47e73bc77568c68c3c24536833ebbae084e72427573fe1ebc6b51d8759",
+          "file": "RCFRP-v0.10.1-Linux-amd64.tar.gz",
+          "size": 15087088,
+          "sha256": "47628b33a7d8aa7480782ae48960dcaecd39d3451a53fcbd98202ea695d362e9",
           "entry": "rcfrps"
         },
         "linux-arm64": {
-          "file": "RCFRP-v0.10.0-Linux-arm64.tar.gz",
-          "size": 14006097,
-          "sha256": "25b70464dc51d396e9bc6b01d3639fbfedc7a33eed2d27008c75d4d75a8226de",
+          "file": "RCFRP-v0.10.1-Linux-arm64.tar.gz",
+          "size": 13473171,
+          "sha256": "5bfd6989fc23d97243f570868dfc04c40614f6c649773032f7427de633e677a5",
           "entry": "rcfrps"
         }
       }
@@ -69,15 +69,15 @@
       ],
       "packages": {
         "linux-amd64": {
-          "file": "RCFRP-v0.10.0-Linux-amd64.tar.gz",
-          "size": 15702112,
-          "sha256": "c9e54f47e73bc77568c68c3c24536833ebbae084e72427573fe1ebc6b51d8759",
+          "file": "RCFRP-v0.10.1-Linux-amd64.tar.gz",
+          "size": 15087088,
+          "sha256": "47628b33a7d8aa7480782ae48960dcaecd39d3451a53fcbd98202ea695d362e9",
           "entry": "rcfrps"
         },
         "linux-arm64": {
-          "file": "RCFRP-v0.10.0-Linux-arm64.tar.gz",
-          "size": 14006097,
-          "sha256": "25b70464dc51d396e9bc6b01d3639fbfedc7a33eed2d27008c75d4d75a8226de",
+          "file": "RCFRP-v0.10.1-Linux-arm64.tar.gz",
+          "size": 13473171,
+          "sha256": "5bfd6989fc23d97243f570868dfc04c40614f6c649773032f7427de633e677a5",
           "entry": "rcfrps"
         }
       }

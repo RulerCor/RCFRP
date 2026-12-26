@@ -59,58 +59,21 @@ go run ./cmd/verify --mirror-from packages next/stable
 2. Serve the seven files under `next/stable/` on a trusted HTTPS site. Switch the whole directory together. Preserve the previous tree and the exact manifest bytes.
 3. For the example above set the mirror root to `https://updates.example.org/rcfrp` and use the stable channel. Check the signed version on a test installation before rollout. The tool only prepares the stable channel.
 
-## GitHub 组织中继 / GitHub organization relays
+## 服务端更新 / Server updates
 
-组织模式的服务和策略分别位于 `rcfrp-org-<port>.service` 及 `/opt/rcfrp-org-<port>/update.json`。安装时默认采用稳定版自动更新。可设置 `RCFRP_UPDATE_MODE=notify` 或 `fixed`。自动检查在启动 15 分钟后开始，每 6 小时触发，另有最长 45 分钟的随机延迟。中继通过本机活动套接字检查 90 秒空闲期，主节点也会参考从节点上报的会话和待处理登录。候选程序会先核对 `node.json`，重启后检查版本、进程和监听恢复，异常时尝试恢复原程序。更新前保护组织数据，主节点中断可能影响全部中继。手动维护时逐台升级从节点，确认恢复后再处理主节点。
+从 v0.10.1 起，组织节点与独立中继由 RCU 启动。对于以前通过安装脚本运行的服务，先备份配置和数据，并停用旧服务的更新定时器。迁移完成后，由中央 CORE 更新目标实例。组织网络先逐台更新从节点，再处理主节点。
 
-GitHub-backed instances use `rcfrp-org-<port>.service` and `/opt/rcfrp-org-<port>/update.json`. The default is automatic stable releases. Set `RCFRP_UPDATE_MODE=notify` or `fixed` at installation if needed. Checks start after 15 minutes, repeat every six hours and add up to 45 minutes of jitter. A local socket reports the 90-second idle condition. The coordinator also accounts for pending logins and reported remote sessions. The updater verifies the node config, checks process, version and listener recovery and attempts rollback on failure. Back up state before upgrades. For a planned rollout, verify followers one at a time before updating the primary.
-
-```sh
-cd /opt/rcfrp-org-18443
-./rcfrps update --status
-./rcfrps update
-systemctl list-timers rcfrp-org-18443-update.timer
-journalctl -u rcfrp-org-18443-update.service -n 40
-```
-
-在已配置 SSH 别名和可信主机密钥的管理机上，可按从节点在前、主节点在后的顺序执行 `sh scripts/rollout.sh --organization v0.6.0 18443 follower primary`。替换版本、端口和主机别名。脚本先检查所有节点，再依次安装，遇错即停。
-
-Use `--organization` for a managed rollout with trusted SSH host aliases. Specify followers first and the primary last. The script checks all nodes before installing and stops at the first error.
-
-## 独立网络中继 / Standalone Linux relays
-
-安装时使用 `sh install.sh`，或明确设置 `RCFRP_UPDATES=auto sh install.sh`。安装器在 `/opt/rcfrp-<控制端口>/update.json` 写入策略。以 root 管理该文件。默认定时器在开机 10 分钟后开始，其后每 6 小时触发，另有最多 30 分钟随机延迟。将策略从固定改为其他策略后需启用定时器。
-
-Install with `sh install.sh` or opt in via `RCFRP_UPDATES=auto sh install.sh`. The administrator controls the root-owned `update.json` in the installation directory. The timer runs after ten minutes of uptime and then every six hours with up to 30 minutes of jitter. Enable the timer when moving from an initially pinned installation.
-
-```json
-{"Mode":"notify","Channel":"stable","Source":"","Skip":"","DeferUntil":0}
-```
-
-`Skip` 是不带前缀 v 的版本，`DeferUntil` 是 Unix 毫秒时间戳。二者用于定时安装。手动 `--apply` 仍会检查活动会话。下列命令在管理员终端中单独按需运行，端口示例为 17443。
-
-`Skip` is a version without the v prefix. `DeferUntil` is a Unix timestamp in milliseconds. Both apply to scheduled installations. Explicit `--apply` still checks activity. Use individual commands as root as appropriate for the example control port.
+Starting with v0.10.1, RCU launches organization nodes and standalone relays. For a migration from an older installer, save the configuration and state and disable the previous update timer. Upgrade followers one at a time, then the primary.
 
 ```sh
-cd /opt/rcfrp-17443
-./rcfrps update --status
-./rcfrps update
-journalctl -u rcfrp-17443-update.service -n 40
-systemctl list-timers rcfrp-17443-update.timer
-# Optional after changing a pinned policy
-systemctl enable --now rcfrp-17443-update.timer
-# Explicit installation in a maintenance window
-./rcfrps update --apply
+rcu --host edge-one refresh
+rcu --host edge-one upgrade relay-one
+rcu --host edge-one verify relay-one
 ```
 
-滚动升级只用于本版安装器管理的节点。预先配置 SSH 别名、核实主机密钥，并为限定的更新命令配置非交互式 sudo。使用 Linux 包中的 `scripts/rollout.sh`。以当前签名版本作为目标。脚本先逐台确认目标版本，再逐台安装。繁忙、版本不符或检查失败时停止。已成功节点保留新版本。
+目标在 CORE 本机时省略 `--host`。需要恢复上一份部署时使用 `rcu --host edge-one rollback`。数据库与密钥从独立备份恢复。随旧版打包的 systemd 安装或滚动脚本适用于对应旧版。
 
-For managed installations, use preconfigured SSH aliases with verified host keys and narrowly scoped noninteractive sudo. The script in the Linux package first checks the requested signed tag on every node and then applies it sequentially. A busy node, version mismatch or failure stops the rollout. Earlier successful nodes keep their versions.
-
-```sh
-sh scripts/rollout.sh v0.6.0 17443 node-a node-b
-sh scripts/rollout.sh --organization v0.6.0 18443 relay-b hub-a
-```
+Omit `--host` for the CORE host. Use `rcu --host edge-one rollback` to restore the previous RCU deployment. Recover databases and keys from their own backups. The systemd installers and rollout scripts used by previous releases apply to their corresponding versions.
 
 ## 校验与恢复 / Validation and recovery
 

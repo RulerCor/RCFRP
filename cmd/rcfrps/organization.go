@@ -100,7 +100,10 @@ func init() {
 		}
 		return nil
 	}}
-	serve := &cobra.Command{Use: "serve", Args: cobra.NoArgs, Short: "Serve an organization control or relay node", RunE: func(cmd *cobra.Command, args []string) error {
+	serve := &cobra.Command{Use: "serve", Args: cobra.NoArgs, Short: "Serve an organization control or relay node under RCU", RunE: func(cmd *cobra.Command, args []string) error {
+		if err := requireRCU(); err != nil {
+			return err
+		}
 		cfg, e := load()
 		if e != nil {
 			return e

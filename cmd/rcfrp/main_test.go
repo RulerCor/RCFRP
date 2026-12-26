@@ -160,6 +160,7 @@ func TestTwoRelays(t *testing.T) {
 	defer cancel()
 	start := func(i int) *exec.Cmd {
 		cmd := exec.CommandContext(ctx, exe, "-c", "frps.toml")
+		allowTestRCULaunch(t, cmd)
 		cmd.Dir = filepath.Join("..", fmt.Sprintf("server-%d", i))
 		cmd.Stdout = os.Stdout
 		cmd.Stderr = os.Stderr

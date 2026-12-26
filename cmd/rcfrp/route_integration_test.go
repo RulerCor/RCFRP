@@ -51,6 +51,7 @@ func TestBalancedIndependentVisitors(t *testing.T) {
 		check(t, e)
 		check(t, os.WriteFile(path, append([]byte(fmt.Sprintf("bindAddr = %q\nproxyBindAddr = %q\n", fmt.Sprint("127.0.0.", i), fmt.Sprint("127.0.0.", i))), cfg...), 0600))
 		cmd := exec.CommandContext(ctx, exe, "-c", "frps.toml")
+		allowTestRCULaunch(t, cmd)
 		cmd.Dir = dir
 		check(t, cmd.Start())
 		nodes = append(nodes, cmd)

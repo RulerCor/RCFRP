@@ -82,6 +82,7 @@ func TestPairingWorkflow(t *testing.T) {
 		return
 	}
 	cmd := exec.CommandContext(ctx, exe, "-c", "frps.toml")
+	allowTestRCULaunch(t, cmd)
 	cmd.Dir = "server-1"
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stdout

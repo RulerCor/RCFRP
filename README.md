@@ -10,9 +10,9 @@ Run a distributed relay network on your own Linux machines. Publishers sign in w
 
 ## 用 RCU 统一部署 / Deploy with RCU
 
-[RCU CORE](https://github.com/RulerCor/RCU/blob/main/docs/deployment.md) 可按角色安装和管理 RCFRP。Windows x64 与 Linux x64 / ARM64 提供发布客户端 `rcfrp`。Linux 另有组织节点 `rcfrp-org` 和独立中继 `rcfrp-relay`。在中央 RCU CORE 的「部署」中，可以给 CORE 所在机器或任意已登记的 RCU 节点分配角色。运行 `rcfrp-org` 前，在对应目标准备组织签发的 `node.json`。已有独立安装可继续按下文使用。
+[RCU CORE](https://github.com/RulerCor/RCU/blob/main/docs/deployment.md) 可按角色安装和管理 RCFRP。Windows x64 与 Linux x64 / ARM64 提供发布客户端 `rcfrp`。Linux 另有组织节点 `rcfrp-org` 和独立中继 `rcfrp-relay`。在中央 RCU CORE 的「部署」中，可以给 CORE 所在机器或任意已登记的 RCU 节点分配角色。运行 `rcfrp-org` 前，在对应目标准备组织签发的 `node.json`。从 v0.10.1 起，服务器角色必须由 RCU v0.2.0 或更新版本启动。已有节点迁移时沿用组织身份、地址和数据目录。
 
-[RCU CORE](https://github.com/RulerCor/RCU/blob/main/docs/deployment.en.md) manages the `rcfrp` publishing client on Windows x64 and Linux x64 / ARM64. Linux also supports the `rcfrp-org` organization node and `rcfrp-relay` standalone relay. One deployment plan can assign roles to the CORE host and its enrolled RCU nodes. Place the organization-issued `node.json` on each target before starting `rcfrp-org`. Standalone installation remains available below.
+[RCU CORE](https://github.com/RulerCor/RCU/blob/main/docs/deployment.en.md) manages the `rcfrp` publishing client on Windows x64 and Linux x64 / ARM64. Linux also supports the `rcfrp-org` organization node and `rcfrp-relay` standalone relay. One deployment plan can assign roles to the CORE host and its enrolled RCU nodes. Place the organization-issued `node.json` on each target before starting `rcfrp-org`. Starting with v0.10.1, server roles require RCU v0.2.0 or newer. Migrating servers retain their organization identity, addresses and data.
 
 ```sh
 rcu up

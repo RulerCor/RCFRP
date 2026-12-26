@@ -59,6 +59,9 @@ var rootCmd = &cobra.Command{
 			return nil
 		}
 
+		if err := requireRCU(); err != nil {
+			return err
+		}
 		var (
 			svrCfg         *v1.ServerConfig
 			isLegacyFormat bool

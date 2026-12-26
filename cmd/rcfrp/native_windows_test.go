@@ -58,6 +58,7 @@ func TestNativeDesktopFlow(t *testing.T) {
 		host := fmt.Sprint("127.0.0.", i)
 		check(t, os.WriteFile(path, append([]byte(fmt.Sprintf("bindAddr = %q\nproxyBindAddr = %q\n", host, host)), cfg...), 0600))
 		cmd := exec.CommandContext(ctx, server, "-c", "frps.toml")
+		allowTestRCULaunch(t, cmd)
 		cmd.Dir = dir
 		check(t, cmd.Start())
 		t.Cleanup(func() { cmd.Process.Kill(); cmd.Wait() })

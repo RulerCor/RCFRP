@@ -59,17 +59,14 @@ umask 077
   --issuer public-login.rcorg --output organization.zip
 ```
 
-3. 在可信机器解压。用 `rcfrp -validate-network organization.rcorg` 离线核对组织标识和节点数量。每个 `server-N/` 只发给对应的服务器，将已验证的同架构 `rcfrps` 放在里面。节点配置、部署 ZIP 和备份都含凭据。不要放在公共仓库、共享盘或可被下载的网站目录。向成员只分发 `organization.rcorg`，它包含公开节点地址和固定证书。
-4. 在对应的 Linux 主机上以 root 运行下面的命令。安装器拒绝覆盖已有安装。默认签名自动更新，安装时可用 `RCFRP_UPDATE_MODE=notify sh install.sh` 或 `fixed`。服务以独立的 systemd 动态用户运行，节点配置由 systemd 打开后作为标准输入传递。
+3. 在可信机器解压。用 `rcfrp -validate-network organization.rcorg` 离线核对组织标识和节点数量。每个 `server-N/` 的私有配置只发给对应主机。成员只需公开的 `organization.rcorg`。
+4. 从 RCU CORE 为每个目标主机安装 `rcfrp-org`。将分配的 `node.json` 和配套文件放到目标实例目录，再启动并检查。
 
 ```sh
-cd server-1
-chmod 0755 rcfrps
-chmod 0600 node.json
-./rcfrps organization verify -c node.json
-sh install.sh
-systemctl is-active rcfrp-org-18443.service
-/opt/rcfrp-org-18443/rcfrps update --status
+rcu --host edge install rcfrp-org --as org
+# 在目标节点放置 data/org/node.json 和配套文件
+rcu --host edge start org
+rcu --host edge verify org
 ```
 
 5. 在云和主机防火墙放行 TCP 控制端口，确保成员可访问各中继、其他中继可到达主节点。按业务需要放行池中的 TCP 和 UDP。端口池接受逗号分隔的端口或闭区间，例如 `20000-24999,26000-30999` 是 10,000 个端口号。只开放已检查且确有需要的范围。程序只为在线隧道监听，但同一机器上的其他程序也可能使用这些公网端口。

@@ -1,3 +1,8 @@
+# RCFRP v0.10.1
+
+- 组织节点和独立中继通过 RCU CORE 统一安装、启动和升级。服务器角色启动时验证 RCU 发放的本地许可。
+- Organization nodes and relays use RCU CORE for installation, startup and upgrades. The server roles verify a local launch grant from RCU.
+
 # RCFRP v0.10.0
 
 ## 服务收发速率

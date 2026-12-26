@@ -104,6 +104,7 @@ func loopbackNetwork(t *testing.T) *router {
 	check(t, os.WriteFile("server-1/frps.toml", append([]byte("bindAddr = \"127.0.0.1\"\n"), cfg...), 0600))
 	ctx, cancel := context.WithCancel(t.Context())
 	cmd := exec.CommandContext(ctx, exe, "-c", "frps.toml")
+	allowTestRCULaunch(t, cmd)
 	cmd.Dir = "server-1"
 	cmd.Stderr = os.Stderr
 	cmd.Stdout = os.Stdout

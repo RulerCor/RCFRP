@@ -45,35 +45,13 @@ The service list opens after your first network joins. Enter the full target por
 
 ## 独立网络部署 / Standalone deployment
 
-每台发布主机分配一份网络。为每个中继实例选择独立控制端口和服务端口。每次生成最多 64 个节点。同一客户端所有网络共计最多 128 个公网入口，最多 256 条配置，最多 256 个并发工作槽，供 TCP 会话和 UDP 关联等共用。不提供中心租户隔离。只将网络交给可信的服务主机。
+为每台发布主机单独生成网络。中继控制端口和业务端口应分开。独立网络适用于彼此信任的发布者。需要成员权限和配额时使用组织网络。
 
-Use one network per publishing machine. Choose distinct control and service ports for every relay installation. Generate up to 64 nodes at once. Each agent supports up to 128 public endpoints across networks, 256 profiles and 256 concurrent work slots shared by TCP sessions and UDP associations. Keep grants with trusted operators. There is no central tenant isolation.
+1. 在客户端「隧道 → 接入与中继 → 独立部署」生成私有 ZIP。将每个 `server-N/` 中的 `frps.toml` 及其引用的证书和密钥分发到对应的 RCU 节点。仅将 `client.rcfrp` 发给发布主机。
+2. 在 RCU CORE 执行 `rcu --host edge install rcfrp-relay --as relay`。将上述配置放进该节点的 `data/relay/`，保留相对路径。用 `rcu --host edge start relay` 启动。
+3. 按业务放行主机和云防火墙的 TCP 或 UDP 端口。控制端口仅需 TCP。用外部网络验证实际应用。撤销时通过 CORE 停止实例，再关闭相应防火墙规则。
 
-1. 在桌面客户端「隧道 → 接入与中继 → 独立部署」保存私有 ZIP，或在空的受限目录中运行下面的 CLI。示例 IPv4 地址需替换。控制端口可选 1024–65535。服务端口可选 80、443 和 1024–65535。服务端口和控制端口不能重复。
-2. 按照输入顺序，将每个 `server-N/` 目录单独交给对应 Linux 中继。仅将 `client.rcfrp` 交给指定的发布主机。CLI 还生成兼容的 `client/` 工作目录，两种接入方式选其一。不要把整个部署包交给访客。
-3. 在对应 `server-N/` 中放入相同架构的 `rcfrps`。使用具备 systemd、iproute2、账号管理工具和 `/usr/bin/systemctl` 的 Linux。以 root 运行安装命令。脚本检查端口占用、创建独立系统账户和服务。80 或 443 需要绑定低端口权限，安装器按需授予。默认仅检查软件更新。
-4. 在主机与云防火墙分别放行所需协议和端口。控制端口只需 TCP，尽量限制到发布主机出口地址。按业务放行相应服务端口的 TCP 或 UDP。未启用的隧道不会注册对外监听。真实可用性还需从外部网络使用目标应用验证。
-5. 轮换或撤销时先停止该主机发布，停用对应服务和定时器，并收回防火墙权限。中继证书有效期三年。证书到期前或令牌泄露后，使用新的端口与凭据迁移，再撤销旧授权。不要覆盖正在使用的目录。
-
-```sh
-# In a new private directory on the provisioning machine
-umask 077
-./rcfrp -init 192.0.2.10,192.0.2.11 -org Example -control 17443 -public 20000 -ports 20001,80,443
-./rcfrp -validate-network client.rcfrp
-
-# On each relay in its assigned server-N directory
-chmod +x rcfrps
-./rcfrps verify -c frps.toml
-sh install.sh
-systemctl status rcfrp-17443
-/opt/rcfrp-17443/rcfrps update --status
-```
-
-1. Save a private provisioning ZIP from the organization tab or use the CLI in an empty private directory. Replace the documentation addresses. Control ports range from 1024 to 65535. Public ports can use 80, 443 or 1024–65535 and must differ from the control port.
-2. Distribute `server-N/` directories in input order. Give only `client.rcfrp` to the assigned publishing machine. The CLI also produces a compatible `client/` directory. Use one enrollment method per grant. Keep the deployment ZIP private.
-3. Add the matching Linux `rcfrps` binary to the assigned server directory. Use systemd, iproute2, user management tools and `/usr/bin/systemctl`. Run the relay commands above as root. The script checks port availability and provisions a dedicated system account and unit. It grants low-port binding when needed. The default update policy checks only.
-4. Configure both host and cloud firewalls. Limit the TCP control port to the agent's egress addresses wherever possible. Open only the required TCP or UDP service ports. Public listeners register on demand. Confirm connectivity using the real application from an external network.
-5. To revoke, stop publishing and disable the corresponding unit and update timer. Close the firewall rules. Rotate to fresh ports and credentials before the three-year relay certificate expires or after exposure. Revoke the old grant after migrating.
+Use a separate grant for each publishing machine. Create a private provisioning ZIP under **Tunnels → Access and Relay → Standalone deployment**. Distribute each `server-N/` configuration and certificates to its assigned node and give only `client.rcfrp` to the publisher. Install with `rcu --host edge install rcfrp-relay --as relay`, stage the configuration and keys in `data/relay/` and start with `rcu --host edge start relay`. Check required firewall rules and test the real application externally.
 
 ## 协议与访问 / Protocols and access
 

@@ -26,6 +26,10 @@ On Windows, `rcu show rcfrp` opens the client. Only one publishing client can ow
 
 ## 开始使用 / Start here
 
+从 RCFRP v0.10.2 起，可以在「账号与用量 → 输入组织码」使用与 RCRemote 相同的 RCU 组织码。核对组织后登录 GitHub 并申请加入。[RCU 组织码说明](https://github.com/RulerCor/RCU/blob/main/docs/deployment.md#发布组织码)
+
+Starting with RCFRP v0.10.2, open the account page and choose **输入组织码** (Enter organization code) to use the same RCU code as RCRemote. Review the organization, then sign in with GitHub and request access. [Shared organization code](https://github.com/RulerCor/RCU/blob/main/docs/deployment.en.md#publish-a-shared-organization-code)
+
 1. **管理员**　在「账号与用量 → 搭建组织」创建独立部署包。按[组织部署指南](docs/organization.md)安装各节点。只向发布者分发 `organization.rcorg`。
 2. **发布者**　将邀请与 Windows x64 安装器放在同一目录，或直接把邀请拖进客户端。核对组织后点「登录并接入」，或在「账号与用量」先登录 GitHub，稍后再接入。首次在 GitHub 官方页确认，Windows 加密保存登录凭证。接入信任同一登录服务的组织时自动识别数字身份。获批后在「隧道」点击「发布服务」，按进程或端口选择程序。Windows 需要 .NET Framework 4.8。
 3. **一键启用**　确认可以公开后再启用。快捷隧道默认接受所有来源，敏感服务请先点「配置」，限制来源并启用应用自身的认证与加密。应用未启动时也能预填端口并保存为暂停。关闭窗口后程序留在托盘。

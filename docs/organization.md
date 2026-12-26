@@ -46,7 +46,7 @@
 <a id="deploy"></a>
 ## 自建一套组织网络
 
-第一台中继兼任 Hub，统一负责 GitHub 登录、权限、节点状态、端口和配额。每个节点独立接受流量。使用相同版本的 Linux amd64 或 arm64 程序，固定 IPv4，带有 systemd、iproute2 及 `/usr/bin/systemctl`。保证系统时间正确。组织主节点需要能访问 `github.com` 和 `api.github.com` 的 HTTPS 服务。
+第一台中继兼任 Hub，统一负责 GitHub 登录、权限、节点状态、端口和配额。每个节点独立接受流量。各节点使用相同版本的 RCFRP 模块、Linux amd64 或 arm64、固定 IPv4，并登记到同一个 RCU CORE。保证系统时间正确。组织主节点需要能访问 `github.com` 和 `api.github.com` 的 HTTPS 服务。
 
 1. 在官方客户端的「账号与用量 → 搭建组织」生成部署包时会预设统一登录服务。填写组织名称、中继 IPv4、Owner 数字 ID、控制端口及服务端口池。可用 `gh api user --jq .id` 查看当前 GitHub 数字 ID。
 2. 命令行生成部署包时，使用 `--issuer` 指定管理员核实过的公开登录服务邀请。独立运营登录服务时，在 GitHub 注册 OAuth App 并启用 Device Flow，使用 `--client-id` 传入公开 Client ID。示例使用保留的文档 IP，请替换。控制端口和 17890 必须与业务池分离。
@@ -107,7 +107,7 @@ printf '%s' '{"Action":"refresh"}' | ./rcfrp -ctl organization
 RCFRP_OWNER_JAVA_PORT=25565 ./rcfrps organization verify -c node.json
 ```
 
-选择维护窗口，为 Hub 服务配置相应的 systemd 环境变量并重启。在 `rcfrps update --status` 中核对 `Organization.OwnerJavaPort`。使用 Owner 账号在开服电脑接入，打开「隧道 → Minecraft Java · 专属」。首次默认暂停，确认本机服务为 `127.0.0.1:25565` 后点击「一键启用」。同时只能有一台设备的会话占用这些入口。旧程序若仍占同一端口，需要先安排切换。暂停保留授权，移除 Hub 设置并重启后取消保留。组织普通成员继续按端口池分配。
+对于保留原生 systemd 适配器的迁移实例，在维护窗口为组织服务配置相应的环境变量，并通过 RCU CORE 重启。在 `rcfrps update --status` 中核对 `Organization.OwnerJavaPort`。使用 Owner 账号在开服电脑接入，打开「隧道 → Minecraft Java · 专属」。首次默认暂停，确认本机服务为 `127.0.0.1:25565` 后点击「一键启用」。同时只能有一台设备的会话占用这些入口。旧程序若仍占同一端口，需要先安排切换。暂停保留授权，移除 Hub 设置并重启后取消保留。组织普通成员继续按端口池分配。
 
 ### GitHub 登录遇到超时
 

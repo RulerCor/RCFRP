@@ -35,6 +35,7 @@ type orgSession struct {
 }
 type orgRequest struct {
 	Action  string
+	Code    string
 	Network *cluster.Network
 	Change  cluster.Change
 	Release cluster.Release
@@ -210,7 +211,23 @@ func (r *router) orgAction(ctx context.Context, in orgRequest) (any, error) {
 	}
 	defer r.accountBusy.Store(false)
 	switch in.Action {
+	case "resolve-code":
+		network, err := resolveOrganizationCode(ctx, in.Code)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"Organization": network, "Site": network.ID()}, nil
 	case "login", "github":
+		if in.Code != "" {
+			if in.Network != nil || in.Action != "login" {
+				return nil, errors.New("请单独提供组织码或组织邀请")
+			}
+			network, err := resolveOrganizationCode(ctx, in.Code)
+			if err != nil {
+				return nil, err
+			}
+			in.Network = &network
+		}
 		return nil, r.login(ctx, in.Network, in.Action == "github")
 	case "refresh":
 		return nil, r.refreshOrg(ctx)

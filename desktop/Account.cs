@@ -92,6 +92,17 @@ namespace RCFRP
             if(!HasGitHub)body.Children.Add(Below(RunBtn("仅登录 GitHub，稍后接入",()=>StartLogin(network,true),"Quiet",null,"oauth.only"),12));
             Dialog("接入组织网络",body,HasGitHub?"确认接入":"登录并接入",()=>StartLogin(network));
         }
+        void JoinWithCode()
+        {
+            var code=Input("","organization.code",1024);
+            AutomationProperties.SetName(code,"RCU 组织码");
+            Dialog("输入组织码",V(T("RCU 组织码",16,Ink,true),Below(code,8),
+                Below(Help("粘贴管理员发给你的组织码。下一步核对组织和中继。"))),
+                "核对组织",async delegate{
+                    var preview=await core.Call("organization",new{Action="resolve-code",Code=code.Text.Trim()}) as Map;
+                    ReviewInvitation(preview);
+                },first:code);
+        }
         async Task StartLogin(Map network,bool identityOnly=false)
         {
             Exception problem=null;
@@ -182,6 +193,7 @@ namespace RCFRP
             var forget=error==""?null:Btn("仅清除本机登录",()=>Confirm("清除本机登录","服务器上的会话可能仍在有效期内。若设备存在风险，请联系管理员撤销会话。","清除登录",()=>AccountAction("forget"),true));
             if(!Account.B("Stored"))
             {
+                var enter=Btn("输入组织码",JoinWithCode,"Accent",null,"account.join-code");
                 var pick=Btn("打开组织邀请",Browse,"Button","folder","account.join");
                 actions.Children.Add(Btn("搭建组织",OrganizationSetup,"Button",null,"org.setup"));
                 var warning=error==""?null:Gap(Note(error,true),0,0,0,14);
@@ -192,14 +204,14 @@ namespace RCFRP
                         Below(Help("GitHub ID   "+GitHub.S("ID")+(UnifiedLogin?"":"\n登录服务   "+GitHub.S("Provider"))),8),
                         Below(Help("登录凭证已在此设备加密保存"+LoginExpiry()+"。接入受信任的组织时会自动识别身份。"),8))),
                         Below(Card(V(T(name==""?"选择组织":name,20,Ink,true,true),Below(Help("组织会确认你的等级和管理权限。之前已启用的隧道会尝试重新连接。")),
-                            Below(Flow(connect,pick),15))),14),Below(Flow(exit,forget),15));
+                            Below(Flow(enter,connect,pick),15))),14),Below(Flow(exit,forget),15));
                 }
                 var login=name==""&&!UnifiedLogin?Btn("登录 GitHub",PickLoginService,"Accent","arrow","oauth.login"):
                     RunBtn("登录 GitHub",()=>StartLogin(null,true),"Accent","arrow","oauth.login");
                 var join=name==""?null:RunBtn("登录并接入",()=>StartLogin(null),"Button",null,"account.connect");
                 return V(warning,Empty("登录 GitHub",UnifiedLogin?"登录凭证仅在本机加密保存。":name==""?
                     "首次使用请选取管理员提供的 .rcorg 作为登录服务。可以先保存身份，稍后再接入组织。":
-                    "登录服务   "+name+"    "+Account.S("Site")+"\n仅授权公开身份，登录凭证会加密保存在当前 Windows 账号下。",Flow(login,join,pick)),
+                    "登录服务   "+name+"    "+Account.S("Site")+"\n仅授权公开身份，登录凭证会加密保存在当前 Windows 账号下。",Flow(enter,login,join,pick)),
                     Below(Heading("如何访问朋友的服务？","普通地址直接填入原应用。Minecraft 玩家在多人游戏中添加服务器地址即可。",16),16));
             }
             actions.Children.Add(RunBtn("刷新用量",()=>AccountAction("refresh"),"Button","refresh","account.refresh"));
